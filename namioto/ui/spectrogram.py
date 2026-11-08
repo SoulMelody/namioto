@@ -11,6 +11,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtGui import QImage
 
 from namioto.analysis import harmonic
+from namioto.analysis.choices import BACKENDS
 from namioto.analysis.spectrum import NoteSpectrum, analyse
 from namioto.ui.loading import LoadingThread
 
@@ -93,6 +94,7 @@ class SpectrumLoader(LoadingThread):
         self,
         path: str | Path,
         channels: str = "mono",
+        backend: str = BACKENDS[0],
         t_num: float = 40.0,
         fft_points: int = 8192,
         a4: float = 440.0,
@@ -100,6 +102,7 @@ class SpectrumLoader(LoadingThread):
     ):
         super().__init__(path, parent)
         self.channels = channels
+        self.backend = backend
         self.t_num = t_num
         self.fft_points = fft_points
         self.a4 = a4
@@ -109,6 +112,7 @@ class SpectrumLoader(LoadingThread):
             analyse(
                 self.path,
                 channels=self.channels,
+                backend=self.backend,
                 t_num=self.t_num,
                 fft_points=self.fft_points,
                 a4=self.a4,

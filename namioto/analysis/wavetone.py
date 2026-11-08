@@ -24,6 +24,13 @@ COARSE_BPM = np.arange(60, 240)
 FINE_SPAN = 0.5
 FINE_STEP = 0.01
 SECOND_HARMONIC = 0.5
+PHASE_BITS = 12
+PHASE_SIZE = 1 << PHASE_BITS
+PHASE_MASK = PHASE_SIZE - 1
+SCORE_CHUNK = 16
+_PHASE = np.arange(PHASE_SIZE, dtype=np.float64) * (2.0 * np.pi / PHASE_SIZE)
+_SIN = np.sin(_PHASE)
+_COS = np.cos(_PHASE)
 
 
 def onset_envelope(
@@ -52,29 +59,56 @@ def onset_envelope(
 
 
 def score(envelope: np.ndarray, rate: float, bpms: np.ndarray) -> np.ndarray:
-    """How strongly `envelope` repeats at each tempo: |DFT at f| + 0.5 |DFT at 2f|."""
-    index = np.arange(len(envelope))
-    out = np.empty(len(bpms))
-    for position, bpm in enumerate(bpms):
-        phase = 2.0 * np.pi * (bpm / 60.0) * index / rate
-        first = np.hypot((envelope * np.cos(phase)).sum(), (envelope * np.sin(phase)).sum())
-        second = np.hypot((envelope * np.cos(2.0 * phase)).sum(), (envelope * np.sin(2.0 * phase)).sum())
-        out[position] = first + SECOND_HARMONIC * second
+    """Match WaveTone's 4096-step phase DFT with a half-weight second harmonic."""
+    values = np.asarray(envelope, dtype=np.float64)
+    samples = np.arange(len(values), dtype=np.float64)
+    out = np.empty(len(bpms), dtype=np.float64)
+    for start in range(0, len(bpms), SCORE_CHUNK):
+        candidates = np.asarray(bpms[start : start + SCORE_CHUNK], dtype=np.float64)
+        phase = samples[None, :] * (PHASE_SIZE * candidates[:, None] / (30.0 * rate))
+        phase_index = phase.astype(np.int64) & PHASE_MASK
+        half_index = (phase.astype(np.int64) >> 1) & PHASE_MASK
+        first = np.hypot(
+            (values[None, :] * _COS[half_index]).sum(axis=1),
+            (values[None, :] * _SIN[half_index]).sum(axis=1),
+        )
+        second = np.hypot(
+            (values[None, :] * _COS[phase_index]).sum(axis=1),
+            (values[None, :] * _SIN[phase_index]).sum(axis=1),
+        )
+        out[start : start + len(candidates)] = first + SECOND_HARMONIC * second
     return out
 
 
-def estimate_array(mono: np.ndarray, sample_rate: int, *, hop: int = HOP, window: int = WINDOW) -> float:
+def estimate_candidates(
+    mono: np.ndarray, sample_rate: int, *, hop: int = HOP, window: int = WINDOW
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return the fine BPM candidates and their WaveTone scores."""
     envelope, rate = onset_envelope(mono, sample_rate, hop=hop, window=window)
     if not envelope.any():
         raise ValueError("Found no onset to measure a tempo from")
     coarse = COARSE_BPM[int(np.argmax(score(envelope, rate, COARSE_BPM)))]
     fine = np.round(np.arange(coarse - FINE_SPAN, coarse + FINE_SPAN + 1e-9, FINE_STEP), 2)
-    return float(fine[int(np.argmax(score(envelope, rate, fine)))])
+    return fine, score(envelope, rate, fine)
+
+
+def estimate_array(mono: np.ndarray, sample_rate: int, *, hop: int = HOP, window: int = WINDOW) -> float:
+    fine, values = estimate_candidates(mono, sample_rate, hop=hop, window=window)
+    return float(fine[int(np.argmax(values))])
 
 
 def estimate(path: str | Path, *, hop: int = HOP, window: int = WINDOW) -> float:
     mono, sample_rate = librosa.load(path, sr=None, mono=True)
     return estimate_array(np.clip(mono, -1.0, 1.0), sample_rate, hop=hop, window=window)
+
+
+def estimate_with_distribution(
+    path: str | Path, *, hop: int = HOP, window: int = WINDOW
+) -> tuple[float, np.ndarray, np.ndarray]:
+    """Load audio once and return the selected BPM alongside its fine score curve."""
+    mono, sample_rate = librosa.load(path, sr=None, mono=True)
+    candidates, distribution = estimate_candidates(np.clip(mono, -1.0, 1.0), sample_rate, hop=hop, window=window)
+    return float(candidates[int(np.argmax(distribution))]), candidates, distribution
 
 
 def main(argv: list[str] | None = None) -> int:

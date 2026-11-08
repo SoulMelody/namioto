@@ -67,6 +67,7 @@ from namioto import lyrics as words
 from namioto import settings as store
 from namioto import state as window_state
 from namioto.analysis import bpm, harmonic
+from namioto.analysis.choices import BACKENDS
 from namioto.analysis.spectrum import CHANNEL_MODES, NoteSpectrum
 from namioto.channels import Channel, free_channel
 from namioto.channels import audible as audible_channels
@@ -79,6 +80,7 @@ from namioto.tempo_map import TempoMap
 from namioto.ui import theme
 from namioto.ui.align_dialog import AlignDialog
 from namioto.ui.audio import open_player
+from namioto.ui.bpm_dialog import BpmComparisonDialog
 from namioto.ui.channel_panel import ChannelPanel
 from namioto.ui.controls import ControlArea, EditBar, MixBar, TransportBar
 from namioto.ui.ipc_commands import WindowBridge
@@ -1542,7 +1544,7 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
     def _analysis_options(self) -> dict:
-        """What the analysis runs with: the document's values, then whatever this run was told to use."""
+        """What the analysis runs with: document values, then this run's explicit overrides."""
         analysis = self.project_settings.analysis
         chosen = {
             "channels": analysis.channels,
@@ -1550,6 +1552,7 @@ class MainWindow(QMainWindow):
             "fft_points": analysis.fft_points,
             "a4": analysis.a4,
         }
+        chosen["backend"] = self.settings.devices.spectrum_backend
         for name, value in self.overrides.items():
             if value is not None and name in chosen:
                 chosen[name] = value
@@ -1651,6 +1654,13 @@ class MainWindow(QMainWindow):
     def _on_active_channel_changed(self, number: int) -> None:
         channel = next(channel for channel in self.view.channels if channel.channel == number)
         self.statusBar().showMessage(i18n.tr("Drawing into {channel}", channel=channel.label), 2000)
+
+    def _compare_tempo(self) -> None:
+        if self.audio_path is None:
+            self.statusBar().showMessage(i18n.tr("Load audio before comparing tempo"))
+            return
+        dialog = BpmComparisonDialog(self.audio_path, self)
+        dialog.exec()
 
     def _start_tempo(self, manual: bool = False) -> None:
         """Estimate the tempo of the loaded audio in the background, as a suggestion only.
@@ -1994,7 +2004,9 @@ class MainWindow(QMainWindow):
         transport_menu.addAction(self._command("loop-clear", "Clear A-B", self._clear_loop))
 
         tools_menu = bars.addMenu(i18n.tr("Tools"))
-        tools_menu.addAction(self._register("tempo", tempo_action(self)))
+        tempo_menu = tools_menu.addMenu(i18n.tr("Tempo"))
+        tempo_menu.addAction(self._command("tempo-compare", "Compare Tempo Estimates…", self._compare_tempo))
+        tempo_menu.addAction(self._register("tempo", tempo_action(self)))
         tools_menu.addAction(self._command("transcribe", "Transcription…", self._open_transcription))
         tools_menu.addAction(self._command("align", "Align Lyrics…", self._open_align))
         tools_menu.addSeparator()
@@ -2239,12 +2251,8 @@ class MainWindow(QMainWindow):
         if current in names:
             return current
         if current:
-            self.statusBar().showMessage(
-                i18n.tr("MTC port {port} is not on this machine; pick another", port=current)
-            )
-        chosen, accepted = QInputDialog.getItem(
-            self, i18n.tr("MTC"), i18n.tr("Port"), names, 0, False
-        )
+            self.statusBar().showMessage(i18n.tr("MTC port {port} is not on this machine; pick another", port=current))
+        chosen, accepted = QInputDialog.getItem(self, i18n.tr("MTC"), i18n.tr("Port"), names, 0, False)
         if not accepted or not chosen:
             return ""
         self._remember_port(direction, chosen)
@@ -2503,10 +2511,7 @@ class MeterDialog(QDialog):
     def meter_map(self) -> MeterMap:
         """The rows as a map: one point on beat 0 is added or kept by `MeterMap` itself."""
         return MeterMap(
-            tuple(
-                MeterPoint(beat.value(), beats.value(), offset.value())
-                for _row, beat, beats, offset in self._rows
-            )
+            tuple(MeterPoint(beat.value(), beats.value(), offset.value()) for _row, beat, beats, offset in self._rows)
         )
 
 
@@ -2514,6 +2519,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="namioto", description="Namioto piano-roll MIDI editor")
     parser.add_argument("audio", nargs="?", help="audio file to analyse, or a .nto project or a .mid file to open")
     parser.add_argument("--channels", choices=CHANNEL_MODES, help="which channels to analyse, over the settings")
+    parser.add_argument("--backend", choices=BACKENDS, help="which spectrum backend to analyse, over the settings")
     parser.add_argument("--t-num", type=float, help="spectrum frames per second, over the settings")
     parser.add_argument("--gain", type=float, help="spectrum gain for this run")
     parser.add_argument("--contrast", type=float, help="spectrum contrast for this run")
@@ -2536,7 +2542,7 @@ def main() -> int:
         # Qt reads its plugin paths once, while the application is being built
         QCoreApplication.setLibraryPaths([*QCoreApplication.libraryPaths(), *(str(path) for path in added)])
     app = QApplication(sys.argv)
-    window = MainWindow(settings, overrides={"channels": args.channels, "t_num": args.t_num})
+    window = MainWindow(settings, overrides={"backend": args.backend, "channels": args.channels, "t_num": args.t_num})
     window.apply_overrides(gain=args.gain, contrast=args.contrast)
     if args.no_ipc:
         window.stop_ipc()

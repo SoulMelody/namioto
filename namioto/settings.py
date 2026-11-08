@@ -89,6 +89,14 @@ SECTIONS: tuple[Section, ...] = (
                 choices=devices.POWER_PREFERENCES,
                 labels=devices.POWER_LABELS,
             ),
+            Field(
+                "spectrum_backend",
+                "choice",
+                "wavetone",
+                "Spectrum backend",
+                "Which note spectrum algorithm analyses the audio",
+                choices=("wavetone", "notedigger", "cqt"),
+            ),
         ),
     ),
     Section(

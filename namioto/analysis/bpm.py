@@ -27,14 +27,15 @@ DEFAULT = ALGORITHMS[0]
 
 @dataclass(frozen=True)
 class BpmEstimate:
-    """A tempo and what is known about it: the windows it was fitted over, how many agree, the fit
-    residual, and the algorithm it came from."""
+    """A tempo plus diagnostics used by the suggestion and comparison views."""
 
     bpm: float
     algorithm: str
     windows: int = 0
     agreement: float = 0.0
     residual: float | None = None
+    candidates: tuple[float, ...] = ()
+    distribution: tuple[float, ...] = ()
 
     @property
     def source(self) -> str:
@@ -66,7 +67,13 @@ def estimate(
     window_hop_seconds: float = WINDOW_HOP_SECONDS,
 ) -> BpmEstimate:
     if algorithm == "wavetone":
-        return BpmEstimate(wavetone.estimate(path), algorithm)
+        value, candidates, distribution = wavetone.estimate_with_distribution(path)
+        return BpmEstimate(
+            value,
+            algorithm,
+            candidates=tuple(float(item) for item in candidates),
+            distribution=tuple(float(item) for item in distribution),
+        )
     if algorithm == "librosa":
         result = beats.estimate(path, window_seconds=window_seconds, window_hop_seconds=window_hop_seconds)
         return BpmEstimate(

@@ -519,6 +519,12 @@ CATALOGS: dict[str, dict[str, str]] = {
         "mono (mixed)": "单声道（已混合）",
         # the tempo window
         "Tempo analysis…": "速度分析…",
+        "Compare Tempo Estimates…": "比较速度估计…",
+        "Load audio before comparing tempo": "请先载入音频再比较速度",
+        "Analysing tempo…": "正在分析速度…",
+        "No tempo estimate available": "没有可用的速度估计",
+        "No WaveTone distribution available": "没有可用的 WaveTone 分布",
+        "Selected {bpm:.2f} BPM": "已选择 {bpm:.2f} BPM",
         "Detected tempo": "检测到的速度",
         "No beats yet: analyse the audio, or tap the tempo": "还没有节拍：请分析音频，或手动打拍",
         "{count} beats, {bpm} BPM detected": "检测到 {count} 个节拍，{bpm} BPM",
