@@ -187,8 +187,6 @@ def merge_notes(notes: Sequence[Note]) -> list[Note]:
     return merged
 
 
-
-
 def save_text(path: pathlib.Path, notes: Sequence[Note], file_format: str, round_pitch: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     pitches = [str(round(p)) if round_pitch else f"{p:.3f}" for _, _, p in notes]
@@ -320,8 +318,6 @@ def extract(
         if progress is not None:
             progress(min(start + len(batch), len(chunks)), len(chunks))
     return merge_notes(notes)
-
-
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

@@ -223,11 +223,13 @@ def test_a_command_line_channel_beats_the_document(own_window) -> None:
     own_window.project_settings.analysis.channels = "side"
     own_window.overrides["channels"] = "left"
     own_window.overrides["t_num"] = None
+    own_window.overrides["backend"] = "notedigger"
     options = own_window._analysis_options()
     assert options["channels"] == "left"
     assert options["t_num"] == 40.0
     assert options["fft_points"] == 8192
     assert options["a4"] == 440.0
+    assert options["backend"] == "notedigger"
 
 
 def test_the_spectrum_loader_takes_every_analysis_parameter(tmp_path) -> None:
@@ -246,7 +248,7 @@ def test_loading_a_file_hands_the_document_to_the_analysers(own_window, monkeypa
     own_window.load_audio("/tmp/song.wav")
 
     analysis, _song, tempo = captured
-    assert analysis == {"channels": "left", "t_num": 40.0, "fft_points": 4096, "a4": 441.0}
+    assert analysis == {"channels": "left", "t_num": 40.0, "fft_points": 4096, "a4": 441.0, "backend": "wavetone"}
     assert tempo == {"algorithm": "wavetone", "window_seconds": 8.0, "window_hop_seconds": 6.0}
     assert own_window.state.last_audio_dir == "/tmp"
     assert own_window.edit.transcribe.isEnabled()
