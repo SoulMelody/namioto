@@ -69,6 +69,8 @@ class Stretcher:
         self._in_pos = 0.0  # source position handed to the next analysis frame, fractional
         self._previous = None  # the phase of the frame before, the advance is measured from it
         self._phase = None  # the synthesis phase, carried frame to frame
+        self._next_offset = 0  # where the next unplaced synthesis frame starts, relative to the next output
+        self._overlap = np.zeros(self.frame, np.float32)  # tails of placed frames reaching into the next pull
 
     def load(self, source: np.ndarray, position: float = 0.0) -> None:
         """Put `source` under the stretcher and aim it at `position` seconds into it."""
@@ -81,14 +83,20 @@ class Stretcher:
         if frames <= 0:
             return np.zeros(0, np.float32)
         rate = min(MAX_SPEED, max(MIN_SPEED, float(speed)))
-        # the first frame lands at zero and the rest a hop later, so one buffer holds everything the
-        # frames reach: the asked-for output plus the frame of look-ahead they always run into
+        # Frames placed a hop apart overlap past this block's end, and frames placed near the
+        # previous block's end still overlap this block's start: carry that tail and the next
+        # unplaced frame's offset across calls, so pulling in device-sized blocks adds up to the
+        # same signal as pulling the whole stretch at once. Without it every block fades in from
+        # silence, which is a buzz at the block rate.
         acc = np.zeros(frames + self.frame, np.float32)
-        placed = 0
+        acc[: self.frame] += self._overlap
+        placed = self._next_offset
         while placed < frames:
             self._place(acc, placed, rate)
             placed += self.hop
             self._in_pos += self.hop * rate
+        self._next_offset = placed - frames
+        self._overlap = acc[frames:].copy()
         return acc[:frames] / np.maximum(self._weight, QUIET)
 
     def process(self, source: np.ndarray, speed: float = 1.0) -> np.ndarray:
