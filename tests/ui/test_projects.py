@@ -491,9 +491,7 @@ def test_pressing_play_before_the_new_audio_finishes_decoding_still_starts_it(
     assert own_window.song.duration == pytest.approx(4.0)
 
 
-def test_pause_while_the_audio_decodes_cancels_the_pending_song_start(
-    own_window, tmp_path, monkeypatch
-) -> None:
+def test_pause_while_the_audio_decodes_cancels_the_pending_song_start(own_window, tmp_path, monkeypatch) -> None:
     fake_loaders(monkeypatch)
     monkeypatch.setattr(own_window.song._output, "open", lambda null_backend=False: True)
     target = tmp_path / "song.wav"

@@ -147,8 +147,9 @@ def download_file(
                     if error.code in (401, 403):
                         if current + 1 >= len(candidates):
                             raise PermissionError(
-                                f"{address} refused the download ({error.code}). If the model is gated on Hugging Face, "
-                                "accept its license on the model page and set HF_TOKEN or run `hf auth login`."
+                                f"{address} refused the download ({error.code}). "
+                                "If the model is gated on Hugging Face, accept its license on the model page "
+                                "and set HF_TOKEN or run `hf auth login`."
                             ) from error
                         print(f"  fetching {name} from the fallback mirror instead", file=sys.stderr)
                         current += 1
@@ -182,4 +183,4 @@ def _retry_delay(error: Exception, attempt: int) -> float:
             return min(max(float(value), 1.0), 60.0)
     except ValueError:
         pass
-    return min(2.0 ** attempt, 30.0)
+    return min(2.0**attempt, 30.0)
