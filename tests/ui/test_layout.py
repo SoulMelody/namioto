@@ -12,7 +12,7 @@ from namioto.interaction import Interaction, Tool
 from namioto.markers import Marker
 from namioto.ui import theme
 from namioto.ui.app import MainWindow, TempoLoader
-from namioto.ui.controls import Cluster, EditBar, TransportBar, ValueSlider
+from namioto.ui.controls import Cluster, EditBar, EqualizerPopup, MixBar, TransportBar, ValueSlider
 from namioto.ui.roll import (
     MARKER_TRACK_HEIGHT,
     PITCH_MAX,
@@ -152,6 +152,21 @@ def test_value_sliders_keep_their_caption_next_to_them(window) -> None:
     for slider in window.mix.findChildren(ValueSlider):
         assert slider.caption.x() < slider.slider.x() < slider.value_label.x()
         assert slider.slider.width() >= slider.slider.minimumWidth()
+
+
+def test_equalizer_button_opens_a_dialog_with_a_widget_parent(monkeypatch) -> None:
+    bar = MixBar()
+    opened = []
+
+    def fake_exec(dialog):
+        opened.append(dialog)
+        return 0
+
+    monkeypatch.setattr(EqualizerPopup, "exec", fake_exec)
+    bar.eq.click()
+    assert len(opened) == 1 and opened[0].parentWidget() is bar.eq.window()
+    opened[0].close()
+    bar.deleteLater()
 
 
 def test_the_sliders_of_one_block_line_up_in_columns(window) -> None:

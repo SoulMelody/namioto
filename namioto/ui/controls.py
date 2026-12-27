@@ -747,7 +747,8 @@ class MixBar(_Group):
         self._bands = _normalised_bands(bands)
 
     def _open_equalizer(self) -> None:
-        dialog = EqualizerPopup(self._bands, self)
+        # MixBar is a QObject, not a widget; a dialog's parent has to be a QWidget
+        dialog = EqualizerPopup(self._bands, self.eq.window())
         dialog.bands_changed.connect(self._adopt_bands)
         dialog.exec()
 
