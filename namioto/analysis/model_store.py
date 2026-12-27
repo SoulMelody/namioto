@@ -182,9 +182,11 @@ def session(
     `options` are provider options this one session opens with, on top of the device's own; a device
     that runs through a built-in provider takes none.
     """
+    device = devices.get(provider)
+    if device.key == "cuda":
+        devices.prepare_cuda_runtime()
     import onnxruntime as ort  # the runtime is optional; reach it only where a session is opened
 
-    device = devices.get(provider)
     if device.plugin:
         return _plugin_session(ort, device, source, options)
     return ort.InferenceSession(str(source), providers=list(device.providers))

@@ -14,6 +14,10 @@ does as a side effect.
 from __future__ import annotations
 
 import importlib
+import importlib.util
+import os
+import pathlib
+import sys
 from dataclasses import dataclass
 
 # what a run asks for; the GPU one is turned into a device key by `resolve`
@@ -107,6 +111,80 @@ def installed() -> tuple[str, ...]:
 
 # the plugin libraries already put up; the runtime refuses a second registration of one
 _REGISTERED: set[str] = set()
+
+
+# handles returned by `os.add_dll_directory` / `ctypes.CDLL` must stay alive as long as the process
+_DLL_HANDLES: list[object] = []
+_DLL_PATHS: set[str] = set()
+_CUDA_READY = False
+
+
+def prepare_cuda_runtime() -> None:
+    """Make pip-installed and torch-bundled CUDA/cuDNN libraries findable by ONNX Runtime, once.
+
+    cuDNN 9 is loaded lazily by the CUDA provider (`LoadLibrary` on Windows, `dlopen` on Linux),
+    which does not search site-packages directly. The PyTorch CUDA wheel keeps its libraries in
+    `torch/lib`, while the `nvidia-*` wheels keep theirs in `nvidia/*/bin` (Windows) or
+    `nvidia/*/lib` (Linux). On Linux `LD_LIBRARY_PATH` is only read at process startup, so the
+    libraries are also preloaded with `RTLD_GLOBAL` and `LD_LIBRARY_PATH` is updated for children.
+    """
+    global _CUDA_READY
+    if _CUDA_READY or sys.platform not in ("win32", "linux"):
+        return
+    _CUDA_READY = True
+
+    import ctypes
+
+    lib_dirs: list[pathlib.Path] = []
+    bin_dirs: list[pathlib.Path] = []
+    spec = importlib.util.find_spec("torch")
+    if spec and spec.submodule_search_locations:
+        root = pathlib.Path(spec.submodule_search_locations[0])
+        lib_dirs.append(root / "lib")
+        bin_dirs.append(root / "bin")
+    nvidia_spec = importlib.util.find_spec("nvidia")
+    if nvidia_spec and nvidia_spec.submodule_search_locations:
+        for base in nvidia_spec.submodule_search_locations:
+            for sub in pathlib.Path(base).iterdir():
+                lib_dirs.extend((sub / "lib", sub))
+                bin_dirs.append(sub / "bin")
+
+    if sys.platform == "win32":
+        candidates = bin_dirs + lib_dirs
+        for directory in candidates:
+            if directory.is_dir() and str(directory) not in _DLL_PATHS:
+                _DLL_PATHS.add(str(directory))
+                os.environ["PATH"] = str(directory) + os.pathsep + os.environ.get("PATH", "")
+                _DLL_HANDLES.append(os.add_dll_directory(str(directory)))
+        return
+
+    dirs = [d for d in lib_dirs if d.is_dir()]
+    if dirs:
+        prefix = os.pathsep.join(str(d) for d in dirs)
+        os.environ["LD_LIBRARY_PATH"] = prefix + os.pathsep + os.environ.get("LD_LIBRARY_PATH", "")
+
+    # base CUDA runtime/math libraries before cuDNN; repeat passes resolve remaining inter-library deps
+    patterns = ("libcudart.so*", "libcublasLt.so*", "libcublas.so*", "libcufft.so*", "libcurand.so*", "libcudnn*.so*")
+    libraries: list[pathlib.Path] = []
+    seen: set[pathlib.Path] = set()
+    for pattern in patterns:
+        for directory in dirs:
+            for candidate in sorted(directory.glob(pattern)):
+                resolved = candidate.resolve()
+                if resolved not in seen:
+                    seen.add(resolved)
+                    libraries.append(resolved)
+    pending = libraries
+    for _ in range(4):
+        failed: list[pathlib.Path] = []
+        for library in pending:
+            try:
+                _DLL_HANDLES.append(ctypes.CDLL(str(library), mode=ctypes.RTLD_GLOBAL))
+            except OSError:
+                failed.append(library)
+        if len(failed) == len(pending):
+            break
+        pending = failed
 
 
 def _register(ort) -> None:
