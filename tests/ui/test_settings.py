@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from PySide6.QtCore import QPoint
 from PySide6.QtWidgets import QLabel, QTabWidget
@@ -17,7 +18,7 @@ from namioto.ui.audio import find_port
 from namioto.ui.controls import EditBar, TransportBar
 from namioto.ui.form import WrappedLabel, _show_device_status, field_editor
 from namioto.ui.roll import SNAP_CHOICES
-from namioto.ui.settings_dialog import PAGES, SettingsDialog
+from namioto.ui.settings_dialog import PAGES, SettingsDialog, _shown
 from namioto.ui.spectrogram import SpectrumLoader
 
 from .helpers import fake_loaders
@@ -43,7 +44,11 @@ def test_the_settings_window_lists_every_visible_field(own_window) -> None:
     dialog = SettingsDialog(own_window.settings, parent=own_window)
     names = {(section, field.name) for section, field, _read, _write in dialog._rows}
     expected = {
-        (section.name, field.name) for section in store.SECTIONS if section.name in PAGES for field in section.fields
+        (section.name, field.name)
+        for section in store.SECTIONS
+        if section.name in PAGES
+        for field in section.fields
+        if _shown(field)
     }
     assert names == expected  # `editor` has no page: its switches are what the program remembers itself
     pages = [dialog.findChild(QTabWidget).tabText(index) for index in range(dialog.findChild(QTabWidget).count())]
@@ -250,7 +255,7 @@ def test_loading_a_file_hands_the_document_to_the_analysers(own_window, monkeypa
     analysis, _song, tempo = captured
     assert analysis == {"channels": "left", "t_num": 40.0, "fft_points": 4096, "a4": 441.0, "backend": "wavetone"}
     assert tempo == {"algorithm": "wavetone", "window_seconds": 8.0, "window_hop_seconds": 6.0}
-    assert own_window.state.last_audio_dir == "/tmp"
+    assert own_window.state.last_audio_dir == str(Path("/tmp"))
     assert own_window.edit.transcribe.isEnabled()
 
 

@@ -72,7 +72,7 @@ def test_the_text_is_trimmed_and_the_language_passed_on() -> None:
     model = FakeModel()
 
     assert qwen_asr.recognize(model, pathlib.Path("/tmp/a.wav"), "Japanese") == "きみのこえ"
-    assert model.calls == [{"audio": "/tmp/a.wav", "language": "Japanese"}]
+    assert model.calls == [{"audio": str(pathlib.Path("/tmp/a.wav")), "language": "Japanese"}]
 
 
 def test_an_empty_language_lets_the_model_identify_it() -> None:

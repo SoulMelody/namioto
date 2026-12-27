@@ -251,4 +251,4 @@ def test_the_cli_reports_a_model_it_cannot_get(capsys, monkeypatch) -> None:
 def test_the_cli_can_only_fetch_a_model(capsys, monkeypatch) -> None:
     monkeypatch.setattr("namioto.analysis.game.resolve_model", lambda *args, **kwargs: pathlib.Path("/models/small"))
     assert main([]) == 0
-    assert "small model in /models/small" in capsys.readouterr().out
+    assert f"small model in {pathlib.Path('/models/small')}" in capsys.readouterr().out

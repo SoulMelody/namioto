@@ -111,6 +111,7 @@ def test_the_switch_is_not_offered_off_linux(monkeypatch) -> None:
 
 
 def test_the_switch_is_not_offered_when_this_qt_already_searches_the_system_directory(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr("namioto.ui.settings_dialog.sys.platform", "linux")
     system = make_plugins(tmp_path / "system")
     monkeypatch.setattr(qtplugins, "system_dirs", lambda: [system])
     monkeypatch.setattr("namioto.ui.settings_dialog.own_plugins_dir", lambda: system / "nested")
@@ -118,6 +119,7 @@ def test_the_switch_is_not_offered_when_this_qt_already_searches_the_system_dire
 
 
 def test_the_switch_is_offered_when_this_qt_carries_its_own_plugins(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr("namioto.ui.settings_dialog.sys.platform", "linux")
     system = make_plugins(tmp_path / "system")
     monkeypatch.setattr(qtplugins, "system_dirs", lambda: [system])
     monkeypatch.setattr("namioto.ui.settings_dialog.own_plugins_dir", lambda: tmp_path / "wheel")

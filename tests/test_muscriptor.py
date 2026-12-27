@@ -106,30 +106,6 @@ def test_an_instrument_the_model_does_not_know_is_refused() -> None:
         muscriptor.extract(object(), "/tmp/song.wav", instruments=("bagpipe",))
 
 
-def test_download_sends_hf_token_and_explains_a_gated_repo(monkeypatch) -> None:
-    import io
-    import urllib.error
-
-    from huggingface_hub import get_token
-
-    monkeypatch.setenv("HF_TOKEN", "hf_test_token")
-    assert get_token() == "hf_test_token"
-    seen = {}
-
-    def open_ok(request, timeout=None):
-        seen["auth"] = request.get_header("Authorization")
-        return io.BytesIO(b"{}")
-
-    assert muscriptor._fetch(open_ok, "https://example.test/config.json", "MuScriptor/muscriptor-small").read() == b"{}"
-    assert seen["auth"] == "Bearer hf_test_token"
-
-    def open_gated(request, timeout=None):
-        raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, None)
-
-    with pytest.raises(PermissionError, match="accept the license"):
-        muscriptor._fetch(open_gated, "https://example.test/config.json", "MuScriptor/muscriptor-small")
-
-
 def test_install_falls_back_to_modelscope_when_hf_is_gated(monkeypatch) -> None:
     import io
     import urllib.error
@@ -167,7 +143,7 @@ def test_download_resumes_after_a_429(monkeypatch) -> None:
     import io
     import urllib.error
 
-    monkeypatch.setattr(muscriptor, "time", type("T", (), {"sleep": staticmethod(lambda s: None)})())
+    monkeypatch.setattr(muscriptor.net, "time", type("T", (), {"sleep": staticmethod(lambda s: None)})())
     payload = b"0123456789abcdef"
     monkeypatch.setattr(
         muscriptor,

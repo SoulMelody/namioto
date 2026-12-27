@@ -8,12 +8,14 @@ import json
 import os
 import socket
 import threading
+
 from pathlib import Path
 
 import pytest
 
 from namioto import ipc
 
+NO_UNIX = pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="unix domain sockets are unavailable on this Python build")
 
 class TinyServer:
     """A minimal line-framed server over a unix socket, built from the same `Dispatcher`.
@@ -66,17 +68,15 @@ class TinyServer:
         self._running = False
         self.sock.close()
 
-
 @pytest.fixture
 def server(tmp_path):
     running = TinyServer(tmp_path / "control.sock")
     yield running
     running.close()
 
-
 def test_parse_endpoint():
     assert ipc.parse_endpoint("") == ipc.Endpoint("unix", str(ipc.default_socket_path()))
-    assert ipc.parse_endpoint("/tmp/song.sock") == ipc.Endpoint("unix", "/tmp/song.sock")
+    assert ipc.parse_endpoint("/tmp/song.sock") == ipc.Endpoint("unix", str(Path("/tmp/song.sock")))
     assert ipc.parse_endpoint("unix:///tmp/song.sock") == ipc.Endpoint("unix", "/tmp/song.sock")
     assert ipc.parse_endpoint("tcp://127.0.0.1:9000") == ipc.Endpoint("tcp", "127.0.0.1:9000")
     assert ipc.parse_endpoint("127.0.0.1:9000") == ipc.Endpoint("tcp", "127.0.0.1:9000")
@@ -84,13 +84,11 @@ def test_parse_endpoint():
     assert named.kind == "unix" and named.address.endswith(os.sep + "namioto" + os.sep + "second")
     assert ipc.parse_endpoint("/tmp/x", token="secret").token == "secret"
 
-
 def test_split_tcp():
     assert ipc.split_tcp("127.0.0.1:9000") == ("127.0.0.1", 9000)
     assert ipc.split_tcp(":9000") == (ipc.DEFAULT_HOST, 9000)
     with pytest.raises(ipc.IpcError):
         ipc.split_tcp("nonsense")
-
 
 def test_run_file_round_trip(tmp_path, monkeypatch):
     monkeypatch.setenv(ipc.ENV_RUN, str(tmp_path / "run.json"))
@@ -104,24 +102,21 @@ def test_run_file_round_trip(tmp_path, monkeypatch):
     ipc.remove_run(pid=os.getpid())
     assert ipc.read_run() is None
 
-
 def test_run_file_ignores_a_dead_process(tmp_path, monkeypatch):
     monkeypatch.setenv(ipc.ENV_RUN, str(tmp_path / "run.json"))
     # a pid that cannot be running: negative and far past any real process table
     ipc.write_run(ipc.Endpoint("unix", "/tmp/gone.sock"), pid=2**30)
     assert ipc.read_run() is None
 
-
 def test_resolve_endpoint_prefers_the_environment(tmp_path, monkeypatch):
     monkeypatch.setenv(ipc.ENV_RUN, str(tmp_path / "run.json"))
     ipc.write_run(ipc.Endpoint("unix", "/tmp/run.sock"), pid=os.getpid())
     monkeypatch.setenv(ipc.ENV_ENDPOINT, "/tmp/env.sock")
-    assert ipc.resolve_endpoint().address == "/tmp/env.sock"
-    assert ipc.resolve_endpoint("/tmp/cli.sock").address == "/tmp/cli.sock"
+    assert ipc.resolve_endpoint().address == str(Path("/tmp/env.sock"))
+    assert ipc.resolve_endpoint("/tmp/cli.sock").address == str(Path("/tmp/cli.sock"))
     monkeypatch.delenv(ipc.ENV_ENDPOINT)
     assert ipc.resolve_endpoint().address == "/tmp/run.sock"
     assert ipc.resolve_endpoint(discover=False) == ipc.default_endpoint()
-
 
 def test_listen_endpoint_generates_a_tcp_token(monkeypatch):
     monkeypatch.delenv(ipc.ENV_TOKEN, raising=False)
@@ -131,7 +126,6 @@ def test_listen_endpoint_generates_a_tcp_token(monkeypatch):
     assert tcp.kind == "tcp" and len(tcp.token) == 32
     explicit = ipc.listen_endpoint("tcp://127.0.0.1:0", token="given")
     assert explicit.token == "given"
-
 
 def test_dispatcher_answers_every_failure():
     dispatcher = ipc.Dispatcher()
@@ -149,7 +143,7 @@ def test_dispatcher_answers_every_failure():
     assert dispatcher.handle({"id": 5, "method": "boom"})["ok"] is False
     assert dispatcher.describe() == [{"method": "echo", "summary": "", "params": {}}]
 
-
+@NO_UNIX
 def test_client_request_and_error(server):
     with ipc.Client(server.endpoint) as client:
         assert client.request("ping") == {"pong": True}
@@ -158,7 +152,7 @@ def test_client_request_and_error(server):
             client.request("boom")
         assert failure.value.code == "teapot"
 
-
+@NO_UNIX
 def test_client_rejects_a_wrong_token(tmp_path):
     server = TinyServer(tmp_path / "control.sock", token="right")
     try:
@@ -170,7 +164,6 @@ def test_client_rejects_a_wrong_token(tmp_path):
             assert client.request("ping") == {"pong": True}
     finally:
         server.close()
-
 
 def test_parse_params_and_aliases():
     assert ipc._parse_params(["seconds=1.5", "channel=2", "force=true"]) == {
@@ -188,7 +181,7 @@ def test_parse_params_and_aliases():
     with pytest.raises(ValueError):
         ipc._resolve_call(parser.parse_args(["play", "1"]))
 
-
+@NO_UNIX
 def test_cli_prints_the_result(server, capsys):
     code = ipc.main(["--endpoint", server.endpoint.address, "ping"])
     assert code == 0
@@ -197,7 +190,7 @@ def test_cli_prints_the_result(server, capsys):
     assert code == 1
     assert "teapot" in capsys.readouterr().err
 
-
+@NO_UNIX
 def test_cli_reports_an_unreachable_endpoint(tmp_path, capsys):
     code = ipc.main(["--endpoint", str(tmp_path / "nothing.sock"), "ping"])
     assert code == 2

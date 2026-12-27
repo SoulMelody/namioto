@@ -11,7 +11,12 @@ purpose.
 
 from __future__ import annotations
 
+import http.client
 import os
+import pathlib
+import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
@@ -77,3 +82,104 @@ def opener(address: str | None = None) -> Callable[..., Any]:
         value = f"http://{value}"
     handlers = urllib.request.ProxyHandler({"http": value, "https": value})
     return urllib.request.build_opener(handlers).open
+
+
+def download_file(
+    url: str,
+    target: pathlib.Path,
+    *,
+    fallback_url: str | None = None,
+    token: str | None = None,
+    expected_size: int | None = None,
+    label: str | None = None,
+    progress: Callable[[int, int], None] | None = None,
+    open_url: Callable[..., Any] | None = None,
+) -> pathlib.Path:
+    """Fetch one file to `target` with retries and byte-range resume.
+
+    Falls back to `fallback_url` (without sending the Hugging Face token to it) when `url` answers
+    401 or 403. Rate limits (429) and 5xx answers wait for `Retry-After` or a backoff, and interrupted
+    transfers resume from the bytes already in the `.part` file rather than starting over.
+    """
+    open_url = opener() if open_url is None else open_url
+    name = label or target.name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(f".{target.name}.part")
+    candidates: list[tuple[str, str | None]] = [(url, token)]
+    if fallback_url is not None:
+        candidates.append((fallback_url, None))
+    current = 0
+    failures = 0
+    try:
+        while True:
+            address, bearer = candidates[current]
+            resume = temporary.stat().st_size if temporary.exists() else 0
+            try:
+                request = urllib.request.Request(address)
+                if bearer:
+                    request.add_header("Authorization", f"Bearer {bearer}")
+                if resume > 0:
+                    request.add_header("Range", f"bytes={resume}-")
+                with open_url(request, timeout=30) as response:
+                    status = getattr(response, "status", 206 if resume else 200)
+                    rest = int(response.headers.get("Content-Length") or 0)
+                    if resume and status == 206:
+                        done = resume
+                        total = done + (rest or max(0, (expected_size or 0) - resume))
+                    else:
+                        done = 0
+                        total = rest or expected_size or 0
+                    with temporary.open("ab" if done else "wb") as out:
+                        while True:
+                            block = response.read(1 << 20)
+                            if not block:
+                                break
+                            out.write(block)
+                            done += len(block)
+                            if progress is not None and total:
+                                progress(done, total)
+                written = temporary.stat().st_size
+                if (total and written != total) or (expected_size is not None and written != expected_size):
+                    raise OSError(f"incomplete response: {written} of {expected_size or total} bytes")
+                break
+            except (OSError, http.client.HTTPException) as error:
+                if isinstance(error, urllib.error.HTTPError):
+                    if error.code in (401, 403):
+                        if current + 1 >= len(candidates):
+                            raise PermissionError(
+                                f"{address} refused the download ({error.code}). If the model is gated on Hugging Face, "
+                                "accept its license on the model page and set HF_TOKEN or run `hf auth login`."
+                            ) from error
+                        print(f"  fetching {name} from the fallback mirror instead", file=sys.stderr)
+                        current += 1
+                        failures = 0
+                        temporary.unlink(missing_ok=True)
+                        continue
+                    if error.code not in (429, 500, 502, 503, 504):
+                        raise
+                before = temporary.stat().st_size if temporary.exists() else 0
+                failures = 1 if before > resume else failures + 1
+                if failures > 5:
+                    raise OSError(f"giving up on {name} after repeated download errors: {error}") from error
+                delay = _retry_delay(error, failures)
+                print(
+                    f"  {name} interrupted ({error}); resuming from byte {before} in {delay:g}s",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                time.sleep(delay)
+        temporary.replace(target)
+        return target
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _retry_delay(error: Exception, attempt: int) -> float:
+    headers = getattr(error, "headers", None)
+    value = headers.get("Retry-After") if headers else None
+    try:
+        if value is not None:
+            return min(max(float(value), 1.0), 60.0)
+    except ValueError:
+        pass
+    return min(2.0 ** attempt, 30.0)

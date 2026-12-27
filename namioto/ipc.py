@@ -199,6 +199,16 @@ def remove_run(pid: int | None = None) -> None:
 
 
 def _alive(pid: int) -> bool:
+    if os.name == "nt":
+        # On Windows os.kill(pid, 0) calls TerminateProcess rather than probing a signal.
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        kernel32.CloseHandle(handle)
+        return True
     try:
         os.kill(pid, 0)
     except ProcessLookupError:

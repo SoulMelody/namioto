@@ -175,14 +175,14 @@ def test_the_audio_is_stored_beside_the_project_when_it_can_be(tmp_path) -> None
     (tmp_path / "song.wav").write_bytes(b"")
     assert project.store_audio(tmp_path / "song.nto", tmp_path / "song.wav") == "song.wav"
     assert project.store_audio(tmp_path / "song.nto", str(tmp_path / "song.wav")) == "song.wav"
-    assert project.store_audio(tmp_path / "song.nto", "/elsewhere/song.wav") == "/elsewhere/song.wav"
+    assert project.store_audio(tmp_path / "song.nto", "/elsewhere/song.wav") == str(Path("/elsewhere/song.wav").resolve())
     assert project.store_audio(tmp_path / "song.nto", None) == ""
     assert project.store_audio(tmp_path / "song.nto", "") == ""
 
 
 def test_the_audio_is_found_next_to_the_project_first(tmp_path) -> None:
     assert project.resolve_audio(tmp_path / "song.nto", "song.wav") == tmp_path / "song.wav"
-    assert project.resolve_audio(tmp_path / "song.nto", "/elsewhere/song.wav") == Path("/elsewhere/song.wav")
+    assert project.resolve_audio(tmp_path / "song.nto", "/elsewhere/song.wav") == Path("/elsewhere/song.wav").resolve()
     assert project.resolve_audio(tmp_path / "song.nto", "~/song.wav") == Path.home() / "song.wav"
     assert project.resolve_audio(tmp_path / "song.nto", "") is None
 

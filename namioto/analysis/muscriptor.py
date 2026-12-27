@@ -16,16 +16,11 @@ endpoint the network settings name (`namioto.net.hf_url`), or read from a direct
 from __future__ import annotations
 
 import argparse
-import http.client
 import json
 import os
 import pathlib
 import sys
-import time
-import urllib.error
-import urllib.request
 from collections.abc import Callable, Sequence
-from typing import Any
 
 from namioto import net
 from namioto.analysis import devices
@@ -136,130 +131,26 @@ def resolve_model(
 
 def install(size: str, progress: Callable[[int, int], None] | None = None) -> pathlib.Path:
     """Fetch one size's two files into the data directory, through the endpoint in force."""
+    from huggingface_hub import get_token
+
     chosen = _size(size)
     repo, revision, sizes = _CHECKPOINTS[chosen]
     target = model_dir(chosen)
     target.mkdir(parents=True, exist_ok=True)
     open_url = net.opener()
+    token = get_token()
     for name, expected in sizes.items():
-        hf_address = net.hf_url(repo, revision, name)
-        ms_address = f"https://www.modelscope.cn/models/{repo}/resolve/master/{name}"
-        _download_file(open_url, hf_address, ms_address, repo, name, expected, target, progress)
+        net.download_file(
+            net.hf_url(repo, revision, name),
+            target / name,
+            fallback_url=f"https://www.modelscope.cn/models/{repo}/resolve/master/{name}",
+            token=token,
+            expected_size=expected,
+            label=f"{repo} {name}",
+            progress=progress,
+            open_url=open_url,
+        )
     return _whole(target)
-
-
-def _download_file(
-    open_url: Callable[..., Any],
-    hf_address: str,
-    ms_address: str,
-    repo: str,
-    name: str,
-    expected: int,
-    target: pathlib.Path,
-    progress: Callable[[int, int], None] | None,
-) -> None:
-    """Fetch one file with retries and byte-range resume, keeping partial data across attempts."""
-    temporary = target / f".{name}.part"
-    # HF first, then ModelScope without HF credentials once HF refuses a gated repo
-    candidates: list[tuple[str, str | None]] = [(hf_address, repo), (ms_address, None)]
-    current = 0
-    failures = 0
-    try:
-        while True:
-            address, owner = candidates[current]
-            resume = temporary.stat().st_size if temporary.exists() else 0
-            try:
-                with _fetch(open_url, address, owner, resume) as response:
-                    status = getattr(response, "status", 206 if resume else 200)
-                    if resume and status == 206:
-                        done = resume
-                        rest = int(response.headers.get("Content-Length") or max(0, expected - resume))
-                    else:
-                        done = 0
-                        rest = int(response.headers.get("Content-Length") or expected)
-                    total = done + rest or expected
-                    with temporary.open("ab" if done else "wb") as out:
-                        while True:
-                            block = response.read(1 << 20)
-                            if not block:
-                                break
-                            out.write(block)
-                            done += len(block)
-                            if progress is not None:
-                                progress(done, total)
-                written = temporary.stat().st_size
-                if written != expected:
-                    raise OSError(f"incomplete response: {written} of {expected} bytes")
-                break
-            except PermissionError:
-                if current + 1 >= len(candidates):
-                    raise
-                print(f"  {repo} needs Hugging Face authorization; fetching {name} from ModelScope", file=sys.stderr)
-                current += 1
-                failures = 0
-                temporary.unlink(missing_ok=True)
-            except (OSError, http.client.HTTPException) as error:
-                if isinstance(error, urllib.error.HTTPError) and error.code not in (429, 500, 502, 503, 504):
-                    raise
-                before = temporary.stat().st_size if temporary.exists() else 0
-                failures = 1 if before > resume else failures + 1
-                if failures > 5:
-                    raise OSError(f"giving up on {name} after repeated download errors: {error}") from error
-                delay = _retry_delay(error, failures)
-                print(
-                    f"  {name} interrupted ({error}); resuming from byte {before} in {delay:g}s",
-                    file=sys.stderr,
-                    flush=True,
-                )
-                time.sleep(delay)
-        actual = temporary.stat().st_size
-        if actual != expected:
-            raise OSError(f"downloaded {name} is {actual} bytes, expected {expected}")
-        temporary.replace(target / name)
-    finally:
-        temporary.unlink(missing_ok=True)
-
-
-def _retry_delay(error: Exception, attempt: int) -> float:
-    headers = getattr(error, "headers", None)
-    value = headers.get("Retry-After") if headers else None
-    try:
-        if value is not None:
-            return min(max(float(value), 1.0), 60.0)
-    except ValueError:
-        pass
-    return min(2.0**attempt, 30.0)
-
-
-def _fetch(open_url: Callable[..., Any], address: str, repo: str | None, resume: int = 0):
-    """Open a checkpoint file with the Hugging Face login attached when downloading from Hugging Face.
-
-    MuScriptor's checkpoints are gated on Hugging Face: accepting the license on the model's page
-    grants access, and the token from `$HF_TOKEN` or `hf auth login` proves it to the endpoint (a
-    mirror forwards the header to Hugging Face). ModelScope needs no token, and receives none.
-    """
-    request = urllib.request.Request(address)
-    if repo is not None:
-        from huggingface_hub import get_token
-
-        token = get_token()
-        if token:
-            request.add_header("Authorization", f"Bearer {token}")
-    if resume > 0:
-        request.add_header("Range", f"bytes={resume}-")
-    try:
-        return open_url(request, timeout=30)
-    except urllib.error.HTTPError as error:
-        if error.code not in (401, 403):
-            raise
-        if repo is None:
-            raise PermissionError(f"{address} refused the download ({error.code}); try again later") from error
-        raise PermissionError(
-            f"MuScriptor weights are gated ({error.code} from {address}). "
-            f"Sign in to Hugging Face, accept the license at https://huggingface.co/{repo}, "
-            "then set HF_TOKEN to a read token (https://huggingface.co/settings/tokens) "
-            "or run `hf auth login` and try again."
-        ) from error
 
 
 def _whole(directory: pathlib.Path) -> pathlib.Path:

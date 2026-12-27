@@ -111,7 +111,7 @@ def test_the_default_path_is_the_config_directory(monkeypatch) -> None:
     path = store.default_path()
     assert path.parent == Path(platformdirs.user_config_dir("namioto"))
     assert path.name == "settings.json"
-    assert str(path).startswith("/tmp/namioto-config-probe")
+    assert path.parent.parent == Path("/tmp/namioto-config-probe")
 
 
 def test_the_settings_do_not_live_with_the_models(settings_file) -> None:

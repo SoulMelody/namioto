@@ -9,6 +9,7 @@ pumping `processEvents`; `call` and `failure` below wrap that so a test reads as
 from __future__ import annotations
 
 import os
+import socket
 import threading
 import time
 
@@ -69,6 +70,8 @@ def clean_window(window):
 
 @pytest.fixture
 def endpoint(window, tmp_path):
+    if not hasattr(socket, "AF_UNIX"):
+        pytest.skip("unix domain sockets are unavailable on this Python build")
     bound = window.start_ipc(str(tmp_path / "control.sock"))
     assert bound is not None
     return bound
@@ -328,6 +331,8 @@ def test_tcp_endpoint_needs_its_token(qt_app, window, tmp_path, monkeypatch):
 
 
 def test_stop_removes_the_run_file(window, tmp_path, monkeypatch):
+    if not hasattr(socket, "AF_UNIX"):
+        pytest.skip("unix domain sockets unavailable")
     run = tmp_path / "run.json"
     monkeypatch.setenv(ipc.ENV_RUN, str(run))
     window.reset_document()

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import queue
+from pathlib import Path
 
 import pytest
 from PySide6.QtWidgets import QDialog, QMessageBox
@@ -145,7 +146,7 @@ def test_the_separation_stage_hands_the_vocal_stem_to_the_aligner(own_window, mo
     dialog._poll()
     dialog._poll()
 
-    assert calls and calls[0][0] == "/tmp/vocals.wav"
+    assert calls and calls[0][0] == str(Path("/tmp/vocals.wav"))
     assert dialog.spans() == [(0.0, 0.4), (0.4, 0.8)]
     dialog.close()
 
@@ -205,7 +206,7 @@ def test_recognition_runs_on_the_vocal_stem_when_separation_is_on(own_window, mo
     dialog._poll()
     dialog._poll()
 
-    assert calls and calls[0][0] == "/tmp/vocals.wav"
+    assert calls and calls[0][0] == str(Path("/tmp/vocals.wav"))
     assert dialog.lyrics_text() == "きみの"
     dialog.close()
 

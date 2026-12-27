@@ -15,6 +15,7 @@ import os
 import sys
 import time
 import types
+from pathlib import Path
 
 import pytest
 
@@ -79,7 +80,30 @@ def isolated_directories(tmp_path_factory):
     root = tmp_path_factory.mktemp("xdg")
     os.environ["XDG_CONFIG_HOME"] = str(root / "config")
     os.environ["XDG_DATA_HOME"] = str(root / "data")
-    return root
+    # On Windows platformdirs ignores XDG_* and asks the shell for AppData instead; honour XDG_*
+    # here the way Linux does so tests never read or write the developer's real directories.
+    import platformdirs
+
+    real_data_dir = platformdirs.user_data_dir
+    real_config_dir = platformdirs.user_config_dir
+
+    def user_data_dir(appname=None, *args, **kwargs):
+        base = os.environ.get("XDG_DATA_HOME")
+        if base:
+            return str(Path(base) / appname) if appname else str(base)
+        return real_data_dir(appname, *args, **kwargs)
+
+    def user_config_dir(appname=None, *args, **kwargs):
+        base = os.environ.get("XDG_CONFIG_HOME")
+        if base:
+            return str(Path(base) / appname) if appname else str(base)
+        return real_config_dir(appname, *args, **kwargs)
+
+    patcher = pytest.MonkeyPatch()
+    patcher.setattr(platformdirs, "user_data_dir", user_data_dir)
+    patcher.setattr(platformdirs, "user_config_dir", user_config_dir)
+    yield root
+    patcher.undo()
 
 
 @pytest.fixture(scope="session", autouse=True)

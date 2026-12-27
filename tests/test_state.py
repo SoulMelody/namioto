@@ -25,7 +25,7 @@ def test_the_default_path_is_the_config_directory(monkeypatch) -> None:
     path = window_state.default_path()
     assert path.parent == Path(platformdirs.user_config_dir("namioto"))
     assert path.name == "state.json"
-    assert str(path).startswith("/tmp/namioto-state-probe")
+    assert path.parent.parent == Path("/tmp/namioto-state-probe")
 
 
 def test_the_environment_variable_names_the_file(state_file) -> None:

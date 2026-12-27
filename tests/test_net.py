@@ -99,3 +99,58 @@ def test_a_proxy_that_names_its_scheme_is_left_as_it_is(monkeypatch) -> None:
     net.opener("https://proxy.example:8080")
 
     assert seen == [{"http": "https://proxy.example:8080", "https": "https://proxy.example:8080"}]
+
+
+def test_download_file_sends_token_only_to_primary_and_falls_back(tmp_path, monkeypatch) -> None:
+    import io
+    import urllib.error
+
+    from namioto import net as net_mod
+
+    monkeypatch.setattr(net_mod, "time", type("T", (), {"sleep": staticmethod(lambda s: None)})())
+    seen = []
+
+    class Response(io.BytesIO):
+        status = 200
+        headers: dict = {}
+
+    def fake_open(request, timeout=None):
+        seen.append((request.full_url, request.get_header("Authorization")))
+        if "modelscope.cn" not in request.full_url:
+            raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, None)
+        return Response(b"ok")
+
+    net.download_file(
+        "https://hf-mirror.com/org/repo/resolve/rev/a.bin",
+        tmp_path / "a.bin",
+        fallback_url="https://www.modelscope.cn/models/org/repo/resolve/master/a.bin",
+        token="hf_secret",
+        expected_size=2,
+        open_url=fake_open,
+    )
+    assert (tmp_path / "a.bin").read_bytes() == b"ok"
+    assert seen[0] == ("https://hf-mirror.com/org/repo/resolve/rev/a.bin", "Bearer hf_secret")
+    assert seen[-1][1] is None and "modelscope.cn" in seen[-1][0]
+
+
+def test_qwen_install_fetches_missing_files_one_by_one(tmp_path, monkeypatch) -> None:
+    from namioto.analysis import qwen_checkpoint
+    from namioto.analysis.qwen_asr import CHECKPOINT
+
+    monkeypatch.setattr(qwen_checkpoint.Checkpoint, "model_dir", lambda self: tmp_path)
+    calls = []
+
+    def fake_download(url, target, **kwargs):
+        calls.append((url, kwargs.get("fallback_url"), target.name))
+        target.write_bytes(b"x")
+        return target
+
+    monkeypatch.setattr(qwen_checkpoint.net, "download_file", fake_download)
+    monkeypatch.setattr(qwen_checkpoint.net, "opener", lambda: None)
+    first = CHECKPOINT.files[0]
+    (tmp_path / first).write_bytes(b"already")
+
+    folder = CHECKPOINT.install()
+    assert folder == tmp_path
+    assert [name for _, _, name in calls] == list(CHECKPOINT.files[1:])
+    assert all("modelscope.cn" in fb for _, fb, _ in calls)

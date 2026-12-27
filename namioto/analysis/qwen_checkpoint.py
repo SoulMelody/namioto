@@ -67,26 +67,35 @@ class Checkpoint:
         return self.install(progress)
 
     def install(self, progress: Callable[[int, int], None] | None = None) -> pathlib.Path:
-        """Fetch the pinned revision through the endpoint in force, one snapshot into `model_dir()`.
+        """Fetch each needed file at the pinned revision into `model_dir()`.
 
-        `huggingface_hub` reports no byte progress for a snapshot, so `progress` is told nothing
-        rather than given a bar that would not move.
+        Files are fetched one by one rather than through `snapshot_download`, which first lists
+        the repository through the Hub API: a rate limit or a dropped API call there fails the
+        whole run with `LocalEntryNotFoundError` before any file is fetched. Each file here retries
+        and resumes on its own, and falls back to ModelScope when Hugging Face cannot serve it.
+        `progress` is told how many files are complete out of the total.
         """
         try:
-            from huggingface_hub import snapshot_download
+            from huggingface_hub import get_token
         except ImportError as error:  # the window turns this into `MISSING`
             raise ModuleNotFoundError(MISSING) from error
         target = self.model_dir()
         target.mkdir(parents=True, exist_ok=True)
-        snapshot_download(
-            repo_id=self.repo,
-            revision=self.revision,
-            local_dir=str(target),
-            allow_patterns=list(self.files),
-            endpoint=net.hf_endpoint(),
-        )
-        if progress is not None:
-            progress(len(self.files), len(self.files))
+        token = get_token()
+        open_url = net.opener()
+        for index, name in enumerate(self.files, 1):
+            destination = target / name
+            if not (destination.is_file() and destination.stat().st_size > 0):
+                net.download_file(
+                    net.hf_url(self.repo, self.revision, name),
+                    destination,
+                    fallback_url=f"https://www.modelscope.cn/models/{self.repo}/resolve/master/{name}",
+                    token=token,
+                    label=name,
+                    open_url=open_url,
+                )
+            if progress is not None:
+                progress(index, len(self.files))
         return self.whole(target)
 
     def whole(self, directory: pathlib.Path) -> pathlib.Path:
