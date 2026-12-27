@@ -3,15 +3,15 @@ name = "namioto"
 version = "0.1.0"
 description = "A WaveTone-style MIDI editor with spectrum assisted transcription"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.13"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "sitiyou" }, { name = "soulmelody" }]
 dependencies = [
-  "librosa>=1.0",
+  "librosa>=1.1.0",
   "mido>=1.3.3",
-  "platformdirs>=4.14.5",
-  "pyside6-essentials>=6.12.0",
+  "platformdirs>=4.16.0",
+  "pyside6-essentials>=6.12.1",
   "qtawesome>=1.4.2",
   "scipy>=1.18.1",
   "sounddevice>=0.5.6",
@@ -28,17 +28,17 @@ namioto-ctl = "namioto.ipc:main"
 # its own; that build provides the same `onnxruntime` module, so it conflicts with both. torch is
 # split the same way: the CPU wheel and the CUDA wheel both provide `torch`, so they cannot coexist
 [project.optional-dependencies]
-ort-cpu = ["onnxruntime>=1.20"]
+ort-cpu = ["onnxruntime>=1.32.0"]
 # CUDA wheels exist for Linux and Windows only. On macOS the marker drops every requirement, so the
 # extra resolves as empty instead of being solved for a platform it cannot be installed on.
 ort-cuda = [
-  "onnxruntime-gpu>=1.20 ; sys_platform != 'darwin'",
+  "onnxruntime-gpu>=1.32.0 ; sys_platform != 'darwin'",
   "torch ; sys_platform != 'darwin'",
   "torchaudio ; sys_platform != 'darwin'",
   "muscriptor==0.4.0 ; sys_platform != 'darwin'",
   "qwen-asr==0.0.6 ; sys_platform != 'darwin'",
 ]
-ort-webgpu = ["onnxruntime>=1.24.4", "onnxruntime-ep-webgpu"]
+ort-webgpu = ["onnxruntime>=1.32.0", "onnxruntime-ep-webgpu"]
 # muscriptor 0.4.0 pins numpy<2 on Intel macOS, which librosa cannot accept, and no current torch
 # wheel is published for that platform either. Apple Silicon keeps the CPU build.
 pytorch-cpu = [
@@ -50,7 +50,7 @@ pytorch-cpu = [
 # pymss brings its own catalog downloader and torch, so a sync with this extra and one of the pytorch
 # extras shares the torch build rather than installing a second one; the weights are fetched on the
 # first separation run and never shipped with the program
-separation = ["pymss>=2.0.14"]
+separation = ["pymss>=2.6.0"]
 
 [dependency-groups]
 # the analysis jobs need one of the onnxruntime builds and the tests exercise them, but no default
