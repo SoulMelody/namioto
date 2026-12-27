@@ -57,7 +57,7 @@ build_app() {
     # a frozen app collects what is installed, so the project is installed as a wheel rather than in
     # the editable layout, which would leave PyInstaller following a path hook into the checkout; the
     # reinstall is what picks up source edits, since the version itself does not change
-    uv sync --locked --extra ort-cpu --no-editable --reinstall-package namioto
+    uv sync --locked --extra ort-cpu --extra pytorch-cpu --extra separation --no-editable --reinstall-package namioto
     freeze namioto namioto.ui.app \
         --windowed \
         --collect-data qtawesome \
