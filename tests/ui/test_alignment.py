@@ -291,3 +291,35 @@ def test_alignment_distributes_words_in_time_order_over_partial_lyrics(own_windo
     assert later.lyric_text == "み"
     assert earlier.note.start == pytest.approx(own_window.view.to_beats(0.5))
     assert later.note.start == pytest.approx(own_window.view.to_beats(2.5))
+
+
+def test_alignment_leaves_no_overlapping_notes_after_snapping_or_unplaced_spans(own_window, monkeypatch) -> None:
+    own_window.audio_path = "/tmp/song.wav"
+    first = own_window.view.add_note(60, 0.0, 0.5)
+    own_window.view.add_note(62, 0.6, 0.5)
+    unplaced = own_window.view.add_note(64, 1.2, 0.4)
+    unplaced.note.lyric = ""
+    third = own_window.view.add_note(65, 10.0, 1.0)
+    third.note.lyric = "の"
+
+    def accepted(dialog):
+        dialog.lyrics.setPlainText("き み の")
+        # two onsets snapped onto one another / intruding into the next, plus an unplaced span at 1.0s
+        dialog._spans = [(0.4, 0.95), (0.42, 0.5), None]
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(AlignDialog, "exec", accepted)
+
+    own_window._open_align()
+
+    channel_notes = sorted(
+        (item.note for item in own_window.view.notes() if item.note.channel == own_window.view.active_channel),
+        key=lambda note: note.start,
+    )
+    assert len(channel_notes) == 4
+    for left, right in zip(channel_notes, channel_notes[1:], strict=False):
+        assert left.end <= right.start + 1e-9
+        assert left.duration >= 0.0625 - 1e-9
+    # the far-away note does not move, and the first aligned note lands on its aligned onset
+    assert third.note.start == pytest.approx(10.0)
+    assert first.note.start == pytest.approx(own_window.view.to_beats(0.4))

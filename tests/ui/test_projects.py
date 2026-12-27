@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PySide6.QtCore import QEvent, QMimeData, QPointF, Qt, QUrl
 from PySide6.QtGui import QDragEnterEvent, QDropEvent
@@ -460,3 +461,47 @@ def test_a_bookmark_is_song_data_and_marks_the_project_dirty(own_window) -> None
 
     assert len(own_window.view.markers) == 1
     assert own_window.project_dirty is True
+
+
+def test_pressing_play_before_the_new_audio_finishes_decoding_still_starts_it(
+    own_window, tmp_path, monkeypatch
+) -> None:
+    fake_loaders(monkeypatch)
+    monkeypatch.setattr(own_window.song._output, "open", lambda null_backend=False: True)
+    first, second = tmp_path / "first.wav", tmp_path / "second.wav"
+    first.write_bytes(b"")
+    second.write_bytes(b"")
+
+    own_window.load_audio(str(first))
+    own_window._on_song_loaded(own_window._audio_generation, np.ones(48000 * 4, np.float32) * 0.5, 48000)
+    own_window._play()
+    assert own_window.song.is_playing
+
+    # switching files drops the old song at once instead of letting it play under the new name
+    own_window.load_audio(str(second))
+    assert not own_window.song.is_loaded and not own_window.song.is_playing
+
+    # play pressed while the decoder is still busy, with no notes to carry the transport
+    own_window.view.clear_notes()
+    own_window._play()
+    assert not own_window.song.is_loaded
+
+    own_window._on_song_loaded(own_window._audio_generation, np.ones(48000 * 4, np.float32) * 0.5, 48000)
+    assert own_window.song.is_loaded and own_window.song.is_playing
+    assert own_window.song.duration == pytest.approx(4.0)
+
+
+def test_pause_while_the_audio_decodes_cancels_the_pending_song_start(
+    own_window, tmp_path, monkeypatch
+) -> None:
+    fake_loaders(monkeypatch)
+    monkeypatch.setattr(own_window.song._output, "open", lambda null_backend=False: True)
+    target = tmp_path / "song.wav"
+    target.write_bytes(b"")
+
+    own_window.load_audio(str(target))
+    own_window._play()
+    own_window._pause()
+    own_window._on_song_loaded(own_window._audio_generation, np.ones(48000 * 4, np.float32) * 0.5, 48000)
+
+    assert own_window.song.is_loaded and not own_window.song.is_playing

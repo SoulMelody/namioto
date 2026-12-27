@@ -72,6 +72,7 @@ from namioto.analysis.spectrum import CHANNEL_MODES, NoteSpectrum
 from namioto.channels import Channel, free_channel
 from namioto.channels import audible as audible_channels
 from namioto.channels import set_field as channel_set_field
+from namioto.document import MIN_DURATION
 from namioto.markers import MarkerList
 from namioto.meter_map import MeterMap, MeterPoint
 from namioto.mtc import Rate
@@ -319,6 +320,9 @@ class MainWindow(QMainWindow):
         self.tempo_loader: TempoLoader | None = None
         self._tempo_manual = False
         self.song_loader: SongLoader | None = None
+        # set when play is pressed while the song's decoder is still running, so `_on_song_loaded`
+        # starts the song instead of leaving the transport without its audio layer
+        self._audio_play_pending = False
         # the audio a result belongs to: a loader the window replaced may still report its own
         self._audio_generation = 0
         # the overtone estimate of the spectrum on screen, and the parameters it was fitted with
@@ -1408,25 +1412,44 @@ class MainWindow(QMainWindow):
             )
             self._adopt_lyrics(target_notes, dialog.lyrics_text())
             spans = dialog.spans()
-            aligned_notes = [note for note in target_notes if note.lyric][: len(spans)]
-            self._adopt_alignment(aligned_notes, spans[: len(aligned_notes)])
+            paired = [spans[index] if index < len(spans) else None for index in range(len(target_notes))]
+            self._adopt_alignment(target_notes, paired)
 
     def _adopt_alignment(self, notes, spans) -> None:
-        """Lay the aligned spans onto the notes, as one undo step."""
-        timed = [(note, span) for note, span in zip(notes, spans, strict=True) if span is not None]
-        if not timed:
+        """Lay the aligned spans onto the notes without overlaps, as one undo step.
+
+        Snapping moves an onset without its end, and an unplaced note keeps its old span; laying
+        the channel out in time order keeps a placed note from overlapping the one after it, and
+        keeps `MIN_DURATION` from pushing one back over its neighbour.
+        """
+        proposed = []
+        for index, (note, span) in enumerate(zip(notes, spans, strict=True)):
+            if span is None:
+                start, end = note.start, note.end
+            else:
+                start, end = self.view.to_beats(span[0]), self.view.to_beats(span[1])
+            proposed.append((max(0.0, start), max(0.0, end), index, note))
+        aligned = sum(1 for span in spans if span is not None)
+        if not aligned:
             self.statusBar().showMessage(i18n.tr("The aligner put a time on no note"))
             return
+        placed = []
+        cursor = 0.0
+        for start, end, _index, note in sorted(proposed, key=lambda item: (item[0], item[2])):
+            start = max(start, cursor)
+            end = max(end, start + MIN_DURATION)
+            placed.append((note, start, end - start))
+            cursor = end
         self.view.begin_gesture(i18n.tr("Align lyrics"))
         try:
-            for note, (start, end) in timed:
-                note.set_range(self.view.to_beats(start), note.pitch)
-                note.set_duration(self.view.to_beats(end) - self.view.to_beats(start))
+            for note, start, duration in placed:
+                note.set_range(start, note.pitch)
+                note.set_duration(duration)
         finally:
             self.view.commit_gesture()
         self.view.sync_notes()
         self._mark_dirty()
-        self.statusBar().showMessage(i18n.tr("Aligned {notes} notes", notes=len(timed)))
+        self.statusBar().showMessage(i18n.tr("Aligned {notes} notes", notes=aligned))
 
     def _adopt_transcription(self, notes) -> None:
         """Replace channel 0's notes with the transcription."""
@@ -1515,6 +1538,7 @@ class MainWindow(QMainWindow):
         """Forget the analysed file, for a project that names one this machine does not have."""
         self._audio_generation += 1
         self.position_timer.stop()
+        self._audio_play_pending = False
         self.audio_path = None
         self._harmonic = None
         self._harmonic_fit = None
@@ -1589,7 +1613,8 @@ class MainWindow(QMainWindow):
         worker.deleteLater()
 
     def load_audio(self, path: str) -> None:
-        if not self._loading and str(path) != self.audio_path:
+        new_file = str(path) != self.audio_path
+        if not self._loading and new_file:
             self._harmonic = None
             self._harmonic_fit = None
             # the old song's spectrum must not sit under the new one while it is analysed
@@ -1597,6 +1622,15 @@ class MainWindow(QMainWindow):
             # another song brings its own tempo and offset; a re-analysis of the same one does not
             self.transport.bpm.setValue(project.FIELD_SPECS[("tempo", "bpm")].default)
             self.transport.grid_offset.setValue(project.FIELD_SPECS[("editor", "grid_offset_ms")].default)
+        if new_file:
+            # unload the old song right away: keeping it loaded while the new one decodes lets Play
+            # start the previous file's audio, only for `song.load` to stop it and reset it to zero
+            self._audio_play_pending = False
+            self.position_timer.stop()
+            self.song.pause()
+            self.song.unload()
+            self.player.pause()
+            self.player.seek(0.0)
         self.audio_path = path
         self._audio_generation += 1
         generation = self._audio_generation
@@ -1620,9 +1654,17 @@ class MainWindow(QMainWindow):
     def _on_song_loaded(self, generation: int, samples, sample_rate: int) -> None:
         if generation != self._audio_generation:
             return
+        # `song.load` resets the transport to paused at zero, so read the clock and play intent first
+        resume = self.song.is_playing or self.player.is_playing or self._audio_play_pending
+        position = self._position() if resume else 0.0
         self.song.load(samples, sample_rate)
         self.song.gain = self.mix.audio_volume.value() / 100.0
         self.song.speed = self.transport.speed.value()
+        self._audio_play_pending = False
+        if resume:
+            self.song.play(position)
+            self.position_timer.start()
+        self._show_position()
 
     def _on_spectrum_failed(self, generation: int, message: str) -> None:
         if generation != self._audio_generation:
@@ -1731,7 +1773,7 @@ class MainWindow(QMainWindow):
     def _play(self) -> None:
         """Send the notes to the synth and start the audio file, both from where the cursor sits."""
         notes, _channels = self._program()
-        if not notes and not self.song.is_loaded:
+        if not notes and not self.song.is_loaded and self.audio_path is None:
             self.statusBar().showMessage(i18n.tr("Nothing to play: load a file or draw some notes"))
             return
         seconds = self._position()
@@ -1739,8 +1781,11 @@ class MainWindow(QMainWindow):
             seconds = 0.0
         speed = self.transport.speed.value()
         if self.song.is_loaded:
+            self._audio_play_pending = False
             self.song.speed = speed
             self.song.play(seconds)
+        elif self.audio_path is not None:
+            self._audio_play_pending = True
         self._send_program()
         self.player.play(seconds)
         if self.mtc_mode == "send":
@@ -1748,6 +1793,8 @@ class MainWindow(QMainWindow):
         self._show_position()
         if self._is_playing():
             self.position_timer.start()
+        elif self._audio_play_pending:
+            self.statusBar().showMessage(i18n.tr("Loading audio …"))
         elif self.player.silent:
             self.statusBar().showMessage(i18n.tr("No MIDI output is available on this machine"))
         else:
@@ -1766,6 +1813,7 @@ class MainWindow(QMainWindow):
 
     def _pause(self) -> None:
         self.position_timer.stop()
+        self._audio_play_pending = False
         self.song.pause()
         self.player.pause()
         if self.mtc_mode == "send":
@@ -1774,6 +1822,7 @@ class MainWindow(QMainWindow):
 
     def _stop(self) -> None:
         self.position_timer.stop()
+        self._audio_play_pending = False
         self.song.stop()
         self.player.stop()
         if self.mtc_mode == "send":
