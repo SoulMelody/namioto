@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -43,7 +44,9 @@ def add_row(form: QFormLayout, editor: QWidget, field: Field) -> None:
     keep a combo at its size hint, leaving the controls of one form unaligned.
     """
     form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-    editor.setMaximumWidth(FIELD_WIDTH)
+    if field.kind != "floats":
+        # a curve row holds many boxes at once; capping it squeezes them below their minimum width
+        editor.setMaximumWidth(FIELD_WIDTH)
     label = QLabel(tr(field.caption))
     if field.tooltip:
         label.setToolTip(tr(field.tooltip))
@@ -207,7 +210,7 @@ def style_editor(value: Any):
 
 
 def curve_editor(value: Any, field: Field):
-    """One box per item of a curve, in a single row, because a curve is a shape and not ten settings.
+    """One box per item of a curve, in two rows, so ten bands fit without a very wide window.
 
     Each box carries the field's own range and step, the same ones `namioto.params.coerce` uses, so
     what a form shows and what a file keeps cannot drift apart. `namioto.ui.controls.EqualizerPopup`
@@ -215,18 +218,19 @@ def curve_editor(value: Any, field: Field):
     this row edits the value the settings file remembers, and neither has to know the other exists.
     """
     row = QWidget()
-    layout = QHBoxLayout(row)
+    layout = QGridLayout(row)
     layout.setContentsMargins(0, 0, 0, 0)
     layout.setSpacing(2)
+    columns = (len(field.default) + 1) // 2
     boxes = []
-    for _ in range(len(field.default)):
+    for index in range(len(field.default)):
         box = QDoubleSpinBox()
         box.setRange(field.low, field.high)
         box.setDecimals(field.decimals)
         box.setSingleStep(field.step or 0.1)
         box.setSuffix(field.suffix)
         box.setKeyboardTracking(False)
-        layout.addWidget(box)
+        layout.addWidget(box, index // columns, index % columns)
         boxes.append(box)
 
     def write(new: Any) -> None:

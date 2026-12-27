@@ -191,7 +191,7 @@ def _download_file(
                 if written != expected:
                     raise OSError(f"incomplete response: {written} of {expected} bytes")
                 break
-            except PermissionError as error:
+            except PermissionError:
                 if current + 1 >= len(candidates):
                     raise
                 print(f"  {repo} needs Hugging Face authorization; fetching {name} from ModelScope", file=sys.stderr)

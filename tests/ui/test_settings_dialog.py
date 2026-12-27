@@ -30,6 +30,17 @@ def test_the_audio_page_holds_the_pitch_and_ten_band_boxes() -> None:
     assert len(boxes) == 1 + 10  # the pitch, then one box per equaliser band
 
 
+def test_the_equaliser_band_boxes_fit_in_two_rows_without_being_squeezed() -> None:
+    window = SettingsDialog(store.Settings())
+    tabs = window.findChild(QTabWidget)
+    tabs.setCurrentIndex(PAGES.index("audio"))
+    window.show()
+    boxes = [box for box in page(window, "audio").findChildren(QDoubleSpinBox) if box.maximum() == 12]
+    assert len(boxes) == 10
+    assert all(box.width() >= box.minimumSizeHint().width() for box in boxes)
+    assert len({box.mapTo(page(window, "audio"), box.rect().topLeft()).y() for box in boxes}) == 2
+
+
 def test_the_audio_page_reads_a_pitch_and_a_curve_of_ten() -> None:
     window = SettingsDialog(store.Settings())
     reads = {field.name: read for section, field, read, _write in window._rows if section == "audio"}
