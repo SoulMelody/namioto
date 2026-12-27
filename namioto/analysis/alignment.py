@@ -67,6 +67,15 @@ PARAMETERS: tuple[Field, ...] = (
         labels=("Auto", *qwen_asr.LANGUAGES),
     ),
     Field(
+        "asr_model",
+        "choice",
+        "0.6B",
+        "Recognition model",
+        "Qwen3-ASR size for lyric recognition; 0.6B downloads 1.9 GB, 1.7B downloads 4.7 GB and uses more memory",
+        choices=qwen_asr.SIZES,
+        labels=("0.6B", "1.7B"),
+    ),
+    Field(
         "device",
         "choice",
         "cpu",
@@ -149,7 +158,7 @@ def run_key(path: Any, words: Sequence[str], parameters: Any) -> str:
         "parameters": {
             item.name: values[item.name]
             for item in PARAMETERS
-            if item.name not in ("quantize", "model_dir", "asr_language")
+            if item.name not in ("quantize", "model_dir", "asr_language", "asr_model")
         },
     }
     return hashlib.sha1(json.dumps(identity, sort_keys=True).encode("utf-8")).hexdigest()
@@ -322,9 +331,10 @@ def recognize(path: str, parameters: dict, channel) -> None:
     values = coerce_parameters(parameters)
     try:
         try:
-            channel.put(("log", f"{qwen_asr.MODEL}, {values['asr_language'] or 'auto'}"))
+            spec = qwen_asr.checkpoint(values["asr_model"])
+            channel.put(("log", f"{spec.repo}, {values['asr_language'] or 'auto'}"))
             folder = qwen_asr.resolve_model(
-                values["model_dir"] or None,
+                size=values["asr_model"],
                 progress=lambda done, total: channel.put(("progress", "weights", done, total)),
             )
             channel.put(("log", f"weights at {folder}"))

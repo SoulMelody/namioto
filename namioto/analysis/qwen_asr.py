@@ -42,6 +42,26 @@ CHECKPOINT = Checkpoint(
     ),
     directory="qwen3-asr-0.6b",
 )
+CHECKPOINT_17 = Checkpoint(
+    repo="Qwen/Qwen3-ASR-1.7B",
+    revision="7278e1e70fe206f11671096ffdd38061171dd6e5",
+    # 1.7B publishes its weights in two shards plus the index `from_pretrained` reads them through
+    files=(
+        "config.json",
+        "generation_config.json",
+        "model-00001-of-00002.safetensors",
+        "model-00002-of-00002.safetensors",
+        "model.safetensors.index.json",
+        "preprocessor_config.json",
+        "tokenizer_config.json",
+        "vocab.json",
+        "merges.txt",
+        "chat_template.json",
+    ),
+    directory="qwen3-asr-1.7b",
+)
+SIZES = ("0.6B", "1.7B")
+CHECKPOINTS = {"0.6B": CHECKPOINT, "1.7B": CHECKPOINT_17}
 MODEL = CHECKPOINT.repo
 REVISION = CHECKPOINT.revision
 # what the model calls each language; empty is not one of them, and means "identify it yourself"
@@ -60,18 +80,30 @@ LANGUAGES = (
 )
 
 
-def model_dir() -> pathlib.Path:
-    """Where the weights are filed, whether or not they have been fetched yet."""
-    return CHECKPOINT.model_dir()
+def checkpoint(size: str = "0.6B") -> Checkpoint:
+    """The pinned snapshot of one ASR size; a size nobody publishes is refused."""
+    if size not in CHECKPOINTS:
+        raise ValueError(f"unknown ASR model size {size!r}, expected one of {', '.join(SIZES)}")
+    return CHECKPOINTS[size]
 
 
-def is_installed(directory: pathlib.Path | None = None) -> bool:
-    return CHECKPOINT.is_installed(directory)
+def model_dir(size: str = "0.6B") -> pathlib.Path:
+    """Where the weights of one size are filed, whether or not they have been fetched yet."""
+    return checkpoint(size).model_dir()
 
 
-def resolve_model(explicit: str | pathlib.Path | None = None, *, progress=None) -> pathlib.Path:
-    """The directory to load from: an explicit one, the one here, or a fetch of the pinned revision."""
-    return CHECKPOINT.resolve(explicit, progress=progress)
+def is_installed(directory: pathlib.Path | None = None, size: str = "0.6B") -> bool:
+    return checkpoint(size).is_installed(directory)
+
+
+def resolve_model(
+    explicit: str | pathlib.Path | None = None,
+    *,
+    size: str = "0.6B",
+    progress=None,
+) -> pathlib.Path:
+    """The directory to load from: an explicit one, the size's own folder, or a fetch of its revision."""
+    return checkpoint(size).resolve(explicit, progress=progress)
 
 
 def load(directory: str | pathlib.Path, device: str = "cpu"):
@@ -82,7 +114,15 @@ def load(directory: str | pathlib.Path, device: str = "cpu"):
     except ImportError as error:
         raise ModuleNotFoundError(MISSING) from error
 
-    target = CHECKPOINT.whole(pathlib.Path(directory))
+    target = pathlib.Path(directory)
+    for candidate in CHECKPOINTS.values():
+        try:
+            candidate.whole(target)
+            break
+        except FileNotFoundError:
+            continue
+    else:
+        CHECKPOINT.whole(target)  # raises naming what is missing
     if device == "webgpu":
         raise ValueError("Qwen3-ASR needs CUDA or the CPU; WebGPU is an ONNX Runtime provider")
     on_gpu = device == "cuda"

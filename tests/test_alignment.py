@@ -96,6 +96,7 @@ def test_the_run_key_follows_the_words_and_leaves_quantize_out() -> None:
         AUDIO, ["き"], dict(values, language="Chinese")
     )
     assert alignment.run_key(AUDIO, ["き"], values) == alignment.run_key(AUDIO, ["き"], dict(values, quantize=4))
+    assert alignment.run_key(AUDIO, ["き"], values) == alignment.run_key(AUDIO, ["き"], dict(values, asr_model="1.7B"))
 
 
 def test_a_run_is_found_by_its_exact_inputs() -> None:
@@ -200,3 +201,22 @@ def test_the_recognition_child_reports_a_missing_runtime(tmp_path, monkeypatch) 
     messages = drain(channel)
     assert ("log", qwen_asr.MISSING) in messages
     assert messages[-1][0] == "error"
+
+
+def test_the_recognition_child_uses_the_chosen_asr_model_size(tmp_path, monkeypatch) -> None:
+    audio = tmp_path / "song.wav"
+    soundfile.write(audio, np.zeros(16000, dtype=np.float32), 16000)
+    sizes: list[str] = []
+    monkeypatch.setattr(
+        qwen_asr, "resolve_model", lambda *args, size="0.6B", **kwargs: sizes.append(size) or tmp_path
+    )
+    monkeypatch.setattr(qwen_asr, "load", lambda folder, device="cpu": object())
+    monkeypatch.setattr(qwen_asr, "recognize", lambda model, path, language="": "歌詞")
+    channel: queue.Queue = queue.Queue()
+
+    alignment.recognize(str(audio), {"asr_model": "1.7B"}, channel)
+
+    messages = drain(channel)
+    assert sizes == ["1.7B"]
+    assert ("log", "Qwen/Qwen3-ASR-1.7B, auto") in messages
+    assert messages[-1] == ("done", "歌詞")

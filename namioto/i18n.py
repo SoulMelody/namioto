@@ -240,6 +240,8 @@ CATALOGS: dict[str, dict[str, str]] = {
         "Reading the vocals stem": "正在读取人声轨",
         "Recognize lyrics": "识别歌词",
         "Recognition language": "识别语言",
+        "Recognition model": "识别模型",
+        "Qwen3-ASR size for lyric recognition; 0.6B downloads 1.9 GB, 1.7B downloads 4.7 GB and uses more memory": "自动识别歌词所用的 Qwen3-ASR 规格；0.6B 需下载 1.9 GB，1.7B 需下载 4.7 GB 且占用更多显存/内存",
         "Paste lyrics here, or recognize them from the loaded audio": "在这里粘贴歌词，或从已载入的音频中识别",
         "Enter lyrics or recognize them before aligning": "请先输入或识别歌词，再进行对齐",
         "This rewrites the lyrics and the timing of the notes on the active channel. Continue?": "这会重写当前通道上音符的歌词与时间。继续？",

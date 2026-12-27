@@ -86,3 +86,43 @@ def test_an_empty_language_lets_the_model_identify_it() -> None:
 def test_an_unknown_language_is_refused_before_the_run() -> None:
     with pytest.raises(ValueError):
         qwen_asr.recognize(FakeModel(), "/tmp/a.wav", "Klingon")
+
+
+def test_the_17b_checkpoint_uses_its_own_folder_and_sharded_weights(tmp_path) -> None:
+    spec = qwen_asr.checkpoint("1.7B")
+    assert spec.repo == "Qwen/Qwen3-ASR-1.7B"
+    assert "model.safetensors" not in spec.files
+    assert "model.safetensors.index.json" in spec.files
+    assert qwen_asr.model_dir("1.7B").name == "qwen3-asr-1.7b"
+
+    folder = tmp_path / "qwen3-asr-1.7b"
+    folder.mkdir()
+    for name in spec.files:
+        (folder / name).write_bytes(b"x")
+    assert qwen_asr.resolve_model(size="1.7B", explicit=folder) == folder
+    with pytest.raises(ValueError, match="unknown ASR model size"):
+        qwen_asr.checkpoint("3B")
+
+
+def test_load_accepts_a_complete_17b_folder_without_single_file_weights(tmp_path, monkeypatch) -> None:
+    import types
+
+    spec = qwen_asr.checkpoint("1.7B")
+    folder = tmp_path / "qwen3-asr-1.7b"
+    folder.mkdir()
+    for name in spec.files:
+        (folder / name).write_bytes(b"x")
+
+    seen: list[str] = []
+
+    class Loader:
+        @staticmethod
+        def from_pretrained(path, **kwargs):
+            seen.append(path)
+            return object()
+
+    monkeypatch.setitem(__import__("sys").modules, "torch", types.SimpleNamespace(bfloat16="bf16", float32="fp32"))
+    monkeypatch.setitem(__import__("sys").modules, "qwen_asr", types.SimpleNamespace(Qwen3ASRModel=Loader))
+
+    qwen_asr.load(folder, device="cpu")
+    assert seen == [str(folder)]

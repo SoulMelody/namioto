@@ -81,6 +81,9 @@ def test_the_window_offers_every_parameter(own_window) -> None:
     dialog = make_dialog(own_window)
     names = [field.name for field, _read, _write in dialog._fields]
     assert names == [item.name for item in alignment.PARAMETERS]
+    assert dialog.parameters()["asr_model"] == "0.6B"
+    parameter_writer(dialog, "asr_model")("1.7B")
+    assert dialog.parameters()["asr_model"] == "1.7B"
     assert [field.name for field, _read, _write in dialog._separation_fields] == [
         item.name for item in separation.PARAMETERS
     ]
