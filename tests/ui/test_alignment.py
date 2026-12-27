@@ -264,3 +264,30 @@ def test_accepting_puts_the_box_text_and_the_spans_on_the_channel(own_window, mo
     assert [first.note.lyric, second.note.lyric] == ["き", "み"]
     assert own_window.view.to_seconds(first.note.start) == pytest.approx(0.5)
     assert own_window.view.to_seconds(second.note.start) == pytest.approx(1.5)
+    assert first.pos().x() == pytest.approx(first.note.start)
+    assert second.pos().x() == pytest.approx(second.note.start)
+    assert first.lyric_text == "き"
+    assert second.lyric_text == "み"
+
+
+def test_alignment_distributes_words_in_time_order_over_partial_lyrics(own_window, monkeypatch) -> None:
+    own_window.audio_path = "/tmp/song.wav"
+    later = own_window.view.add_note(62, 2.0, 1.0)
+    earlier = own_window.view.add_note(60, 0.0, 1.0)
+    earlier.note.lyric = ""
+    later.note.lyric = "み"
+
+    def accepted(dialog):
+        dialog.lyrics.setPlainText("き み")
+        dialog._spans = [(0.5, 1.0), (2.5, 3.0)]
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(AlignDialog, "exec", accepted)
+
+    own_window._open_align()
+
+    assert [earlier.note.lyric, later.note.lyric] == ["き", "み"]
+    assert earlier.lyric_text == "き"
+    assert later.lyric_text == "み"
+    assert earlier.note.start == pytest.approx(own_window.view.to_beats(0.5))
+    assert later.note.start == pytest.approx(own_window.view.to_beats(2.5))

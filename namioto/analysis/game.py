@@ -41,7 +41,7 @@ from namioto.analysis.notes import (
     quantized,
     save_midi,
 )
-from namioto.analysis.slicing import Slicer
+from namioto.analysis.slicing import Slicer, get_rms
 
 # the single-voiced grid helpers GAME's own CLI snaps with live in `namioto.analysis.notes`; they are
 # named here again so the port keeps the names its tests and its CLI were written against
@@ -74,6 +74,7 @@ MODEL_FILES = ("encoder", "segmenter", "estimator", "bd2dur")
 # `cuda` keeps the CPU in the list, so a machine whose CUDA provider cannot be set up still runs
 PROVIDERS = model_store.PROVIDERS
 SAMPLE_FORMATS = (".wav", ".flac", ".mp3", ".aac", ".ogg")
+DEFAULT_MAX_CHUNK_SECONDS = 15.0
 
 
 def _size(size: str) -> str:
@@ -234,12 +235,57 @@ def resolve_model(
     return model_store.resolve("game", path, parts=(_size(size),), download=download, progress=progress)
 
 
+def cap_chunk_lengths(chunks: Sequence[dict], sr: int, max_seconds: float) -> list[dict]:
+    """Cut chunks past `max_seconds` into pieces of at most that length, keeping their time offsets.
+
+    Silence slicing alone cannot bound a chunk: continuous singing, reverb or vocal-stem bleed can
+    leave minutes without a cut, and turning silence slicing off hands over the whole file at once.
+    Each forced cut lands on the quietest point (a breath or brief dip) within a few seconds before
+    the length limit, rather than slicing a syllable at an exact multiple of `max_seconds`.
+    """
+    if max_seconds <= 0:
+        raise ValueError("max_chunk_seconds must be positive")
+    max_samples = max(1, round(sr * max_seconds))
+    search_samples = min(max_samples // 2, round(sr * 4.0))  # look back up to 4 s, never past half a chunk
+    hop = max(1, round(sr * 0.02))
+    frame_length = hop * 2
+    capped = []
+    for chunk in chunks:
+        waveform = chunk["waveform"]
+        total = waveform.shape[0]
+        rms = None
+        start = 0
+        while total - start > max_samples:
+            if rms is None:
+                rms = np.asarray(get_rms(waveform, frame_length=frame_length, hop_length=hop)).reshape(-1)
+            lo = max(start + 1, start + max_samples - search_samples)
+            hi = start + max_samples
+            first_frame = min(rms.shape[0] - 1, max(0, round(lo / hop)))
+            last_frame = min(rms.shape[0] - 1, max(first_frame, round(hi / hop)))
+            window = rms[first_frame : last_frame + 1]
+            # among equally quiet frames take the latest, so an uneventful stretch cuts near max_seconds
+            tolerance = max(1e-12, float(window.min()) * 1e-3)
+            quietest = np.flatnonzero(window <= window.min() + tolerance)[-1]
+            cut = max(lo, min(hi, (first_frame + int(quietest)) * hop))
+            capped.append({"offset": chunk["offset"] + start / sr, "waveform": waveform[start:cut]})
+            start = cut
+        if start < total:
+            capped.append({"offset": chunk["offset"] + start / sr, "waveform": waveform[start:]})
+    return capped
+
+
+def _is_memory_error(error: Exception) -> bool:
+    message = str(error).lower()
+    return "failed to allocate memory" in message or "bfcarena" in message or "out of memory" in message
+
+
 def extract(
     backend: OnnxBackend,
     path: str | pathlib.Path,
     *,
     language: str | None = None,
     batch_size: int = 4,
+    max_chunk_seconds: float = DEFAULT_MAX_CHUNK_SECONDS,
     seg_threshold: float = 0.2,
     seg_radius: float = 0.02,
     est_threshold: float = 0.2,
@@ -251,8 +297,10 @@ def extract(
 ) -> list[Note]:
     """Extract the notes of one audio file as (onset, offset, pitch) in seconds.
 
-    The audio is loaded at the sample rate the model wants and cut into chunks, which are then run
-    through the pipeline in batches; the notes of all chunks come back merged.
+    The audio is loaded at the sample rate the model wants and cut into chunks of at most
+    `max_chunk_seconds`, which are then run through the pipeline in length-grouped batches; the
+    notes of all chunks come back merged. A batch the device cannot allocate for is retried one
+    chunk at a time.
     """
     if librosa is None:
         raise RuntimeError("librosa is required to load the audio and to convert pitch names")
@@ -272,10 +320,14 @@ def extract(
     waveform, _ = librosa.load(path, sr=backend.sr, mono=True)
     if waveform.size == 0:
         return []
-    chunks = [{"offset": 0, "waveform": waveform}] if not silence_slice else slicer.slice(waveform)
-    notes: list[Note] = []
-    for start in range(0, len(chunks), batch_size):
-        batch = chunks[start : start + batch_size]
+    raw_chunks = [{"offset": 0, "waveform": waveform}] if not silence_slice else slicer.slice(waveform)
+    # similar lengths together keep a batch from padding every chunk out to its longest member
+    chunks = sorted(
+        cap_chunk_lengths(raw_chunks, backend.sr, max_chunk_seconds),
+        key=lambda chunk: chunk["waveform"].shape[0],
+    )
+
+    def run_batch(batch: list[dict]) -> list[Note]:
         longest = max(chunk["waveform"].shape[0] for chunk in batch)
         waveforms = np.zeros((len(batch), longest), dtype=np.float32)
         durations = np.zeros((len(batch),), dtype=np.float32)
@@ -305,8 +357,9 @@ def extract(
             boundaries = backend.segment(x_seg, language_batch, known, None, None, mask_t, threshold, radius)
         chunk_durations, mask_n = backend.durations_n_mask(boundaries, mask_t)
         presence, scores = backend.estimate(x_est, boundaries, mask_t, mask_n, presence_threshold)
+        found: list[Note] = []
         for index, chunk in enumerate(batch):
-            notes.extend(
+            found.extend(
                 collect_notes(
                     chunk_durations[index],
                     scores[index],
@@ -315,6 +368,18 @@ def extract(
                     chunk["waveform"].shape[0] / backend.sr,
                 )
             )
+        return found
+
+    notes: list[Note] = []
+    for start in range(0, len(chunks), batch_size):
+        batch = chunks[start : start + batch_size]
+        try:
+            notes.extend(run_batch(batch))
+        except Exception as error:
+            if not _is_memory_error(error):
+                raise
+            for chunk in batch:
+                notes.extend(run_batch([chunk]))
         if progress is not None:
             progress(min(start + len(batch), len(chunks)), len(chunks))
     return merge_notes(notes)
@@ -342,6 +407,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="run on the CPU, or on the GPU backend the settings name",
     )
     parser.add_argument("--batch-size", type=int, default=4, help="chunks per inference batch")
+    parser.add_argument(
+        "--max-chunk-seconds",
+        type=float,
+        default=DEFAULT_MAX_CHUNK_SECONDS,
+        help="longest chunk sent to the model; longer stretches are cut further to bound memory",
+    )
     parser.add_argument("--seg-threshold", type=float, default=0.2, help="boundary decoding threshold")
     parser.add_argument("--seg-radius", type=float, default=0.02, help="boundary decoding radius, in seconds")
     parser.add_argument("--est-threshold", type=float, default=0.2, help="note presence threshold")
@@ -386,6 +457,7 @@ def main(argv: list[str] | None = None) -> int:
         args.audio,
         language=args.language,
         batch_size=args.batch_size,
+        max_chunk_seconds=args.max_chunk_seconds,
         seg_threshold=args.seg_threshold,
         seg_radius=args.seg_radius,
         est_threshold=args.est_threshold,

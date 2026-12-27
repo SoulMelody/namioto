@@ -988,6 +988,14 @@ class PianoRollView(QGraphicsView):
         self.viewport().update()
         self.view_changed.emit()
 
+    def sync_notes(self) -> None:
+        """Sync every item and its lyric label from its `Note` after a direct model edit."""
+        for item in self._items:
+            item._sync()
+        self._sync_channel_visuals()
+        self._update_scene()
+        self.refresh()
+
     def canvas(self) -> theme.Canvas:
         """The colours the roll paints with: the fixed dark set once a spectrum covers it, else the
         desktop's own light or dark."""

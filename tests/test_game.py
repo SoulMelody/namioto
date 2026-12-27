@@ -12,10 +12,12 @@ import numpy as np
 import pytest
 
 from namioto import net
+from namioto.analysis import game as game_module
 from namioto.analysis.game import (
     MODEL_FILES,
     OnnxBackend,
     asset_url,
+    cap_chunk_lengths,
     collect_notes,
     download_model,
     estimate_grid_period,
@@ -252,3 +254,99 @@ def test_the_cli_can_only_fetch_a_model(capsys, monkeypatch) -> None:
     monkeypatch.setattr("namioto.analysis.game.resolve_model", lambda *args, **kwargs: pathlib.Path("/models/small"))
     assert main([]) == 0
     assert f"small model in {pathlib.Path('/models/small')}" in capsys.readouterr().out
+
+
+def test_cap_chunk_lengths_keeps_offsets_and_splits_long_pieces() -> None:
+    wave = np.ones(3200, dtype=np.float32)  # steady energy: cuts stay close to max_seconds
+    chunks = [{"offset": 2.0, "waveform": wave}]
+
+    capped = cap_chunk_lengths(chunks, sr=100, max_seconds=15.0)
+
+    assert [chunk["offset"] for chunk in capped] == [2.0, 17.0, 32.0]
+    assert [len(chunk["waveform"]) for chunk in capped] == [1500, 1500, 200]
+    assert np.array_equal(np.concatenate([chunk["waveform"] for chunk in capped]), wave)
+
+
+def test_cap_chunk_lengths_cuts_at_a_breath_instead_of_mid_phrase() -> None:
+    rng = np.random.default_rng(0)
+    sr = 1000
+    wave = rng.normal(0.0, 0.5, 34000).astype(np.float32)  # 34 s of steady singing
+    # a breath / silent gap at 12.0-12.3 s, well before the 15 s hard limit
+    wave[12000:12300] = 0.0
+    chunks = [{"offset": 5.0, "waveform": wave}]
+
+    capped = cap_chunk_lengths(chunks, sr=sr, max_seconds=15.0)
+
+    assert max(len(chunk["waveform"]) for chunk in capped) <= 15000
+    first_length = len(capped[0]["waveform"])
+    assert abs(first_length - 12150) < 300  # cut inside or right beside the breath, not at 15 s
+    assert capped[1]["offset"] == pytest.approx(5.0 + first_length / sr)
+    assert np.array_equal(np.concatenate([chunk["waveform"] for chunk in capped]), wave)
+
+
+def _fake_backend(sr: int, on_encode=None):
+    class Backend:
+        languages: dict = {}
+        timestep = 0.01
+        loop = False
+        batch_sizes: list[int] = []
+        longest_samples: list[int] = []
+
+        def encode(self, waveforms, durations):
+            self.batch_sizes.append(len(waveforms))
+            self.longest_samples.append(waveforms.shape[1])
+            if on_encode is not None:
+                on_encode(len(waveforms))
+            b = len(waveforms)
+            return None, None, np.ones((b, 10), dtype=np.int64)
+
+        def segment(self, x_seg, language, known, prev, t, mask_t, threshold, radius):
+            return np.zeros((mask_t.shape[0], 1), dtype=np.int64)
+
+        def durations_n_mask(self, boundaries, mask_t):
+            b = mask_t.shape[0]
+            return np.ones((b, 1), dtype=np.float32), np.ones((b, 1), dtype=bool)
+
+        def estimate(self, x_est, boundaries, mask_t, mask_n, threshold):
+            b = mask_t.shape[0]
+            return np.ones((b, 1), dtype=bool), np.full((b, 1), 60.0, dtype=np.float32)
+
+    backend = Backend()
+    backend.sr = sr
+    return backend
+
+
+def test_extract_caps_unsilenced_chunks_and_groups_batch_lengths(monkeypatch) -> None:
+    backend = _fake_backend(sr=100)
+    monkeypatch.setattr(game_module.librosa, "load", lambda *a, **k: (np.ones(3200, dtype=np.float32), 100))
+
+    notes = extract(backend, "song.wav", silence_slice=False, max_chunk_seconds=10.0, batch_size=4)
+
+    assert max(backend.longest_samples) <= 1000
+    assert [note[0] for note in notes] == [0.0, 10.0, 20.0, 30.0]
+    assert backend.batch_sizes == [4]
+
+
+def test_extract_retries_a_memory_failed_batch_one_chunk_at_a_time(monkeypatch) -> None:
+    def fail_on_batches(size: int) -> None:
+        if size > 1:
+            raise RuntimeError("BFCArena::AllocateRawInternal Failed to allocate memory for requested buffer")
+
+    backend = _fake_backend(sr=100, on_encode=fail_on_batches)
+    monkeypatch.setattr(game_module.librosa, "load", lambda *a, **k: (np.ones(2500, dtype=np.float32), 100))
+
+    notes = extract(backend, "song.wav", silence_slice=False, max_chunk_seconds=10.0, batch_size=4)
+
+    assert backend.batch_sizes == [3, 1, 1, 1]
+    assert [note[0] for note in notes] == [0.0, 10.0, 20.0]
+
+
+def test_extract_does_not_retry_non_memory_errors(monkeypatch) -> None:
+    def bad_input(size: int) -> None:
+        raise ValueError("bad shape")
+
+    backend = _fake_backend(sr=100, on_encode=bad_input)
+    monkeypatch.setattr(game_module.librosa, "load", lambda *a, **k: (np.ones(2500, dtype=np.float32), 100))
+
+    with pytest.raises(ValueError, match="bad shape"):
+        extract(backend, "song.wav", silence_slice=False, max_chunk_seconds=10.0, batch_size=4)

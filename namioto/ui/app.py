@@ -615,21 +615,27 @@ class MainWindow(QMainWindow):
         """Edit the words the notes of the active channel sing, one word per note."""
         if self.view.gesture_active:
             return
-        notes = [item.note for item in self.view.notes() if item.note.channel == self.view.active_channel]
+        notes = sorted(
+            (item.note for item in self.view.notes() if item.note.channel == self.view.active_channel),
+            key=lambda note: (note.start, note.id),
+        )
         dialog = LyricsDialog(words.join(notes), parent=self)
         dialog.saved.connect(partial(self._adopt_lyrics, notes))
         dialog.exec()
 
     def _adopt_lyrics(self, notes, text: str) -> bool:
-        """Put the words on the notes, one per note, as one undo step."""
-        if text == words.join(notes):
+        """Put the words on the notes in time order, one per note, as one undo step."""
+        ordered = sorted(notes, key=lambda note: (note.start, note.id))
+        tokens = words.split(text)
+        expected = [tokens[index] if index < len(tokens) else "" for index in range(len(ordered))]
+        if all(note.lyric == lyric for note, lyric in zip(ordered, expected, strict=True)):
             return True
         self.view.begin_gesture(i18n.tr("Edit lyrics"))
         try:
-            words.distribute(notes, text)
+            words.distribute(ordered, text)
         finally:
             self.view.commit_gesture()
-        self.view.refresh()
+        self.view.sync_notes()
         self._mark_dirty()
         return True
 
@@ -1380,7 +1386,10 @@ class MainWindow(QMainWindow):
         if self.audio_path is None:
             self.statusBar().showMessage(i18n.tr("Load the audio before aligning the lyrics"))
             return
-        notes = [item.note for item in self.view.notes() if item.note.channel == self.view.active_channel]
+        notes = sorted(
+            (item.note for item in self.view.notes() if item.note.channel == self.view.active_channel),
+            key=lambda note: (note.start, note.id),
+        )
         if not notes:
             self.statusBar().showMessage(i18n.tr("The selected channel has no notes to align"))
             return
@@ -1393,7 +1402,10 @@ class MainWindow(QMainWindow):
             offset=self.view.offset,
         )
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            target_notes = [item.note for item in self.view.notes() if item.note.channel == self.view.active_channel]
+            target_notes = sorted(
+                (item.note for item in self.view.notes() if item.note.channel == self.view.active_channel),
+                key=lambda note: (note.start, note.id),
+            )
             self._adopt_lyrics(target_notes, dialog.lyrics_text())
             spans = dialog.spans()
             aligned_notes = [note for note in target_notes if note.lyric][: len(spans)]
@@ -1412,7 +1424,7 @@ class MainWindow(QMainWindow):
                 note.set_duration(self.view.to_beats(end) - self.view.to_beats(start))
         finally:
             self.view.commit_gesture()
-        self.view.refresh()
+        self.view.sync_notes()
         self._mark_dirty()
         self.statusBar().showMessage(i18n.tr("Aligned {notes} notes", notes=len(timed)))
 
