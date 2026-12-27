@@ -228,7 +228,7 @@ def _retry_delay(error: Exception, attempt: int) -> float:
             return min(max(float(value), 1.0), 60.0)
     except ValueError:
         pass
-    return min(2.0 ** attempt, 30.0)
+    return min(2.0**attempt, 30.0)
 
 
 def _fetch(open_url: Callable[..., Any], address: str, repo: str | None, resume: int = 0):
