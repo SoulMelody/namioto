@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 from __future__ import annotations
 
+import io
+
+import mido
 from PySide6.QtWidgets import QDialog, QFileDialog
 
 from namioto import midi, project
@@ -13,6 +16,27 @@ from namioto.ui.open_dialog import OpenAudioDialog
 from .helpers import fake_loaders
 
 
+def write_lyric_midi_with_charset(path, encoding: str, lyrics: list[str], lead_ticks: int = 0) -> None:
+    mid = mido.MidiFile(type=1, ticks_per_beat=480, charset=encoding)
+    track = mido.MidiTrack()
+    events = []
+    for i, lyric in enumerate(lyrics):
+        start = lead_ticks + i * 480
+        events += [
+            (start, 2, mido.Message("note_on", channel=0, note=60 + i, velocity=100)),
+            (start + 400, 1, mido.Message("note_off", channel=0, note=60 + i, velocity=0)),
+            (start, 0, mido.MetaMessage("lyrics", text=lyric)),
+        ]
+    events.sort(key=lambda item: (item[0], item[1]))
+    prev = 0
+    for tick, _order, message in events:
+        message.time = tick - prev
+        prev = tick
+        track.append(message)
+    mid.tracks.append(track)
+    mid.save(path)
+
+
 def accept_import(monkeypatch, mode: str, mapping=()) -> None:
     """Answer the import dialog without one: the flow under test is the import, not the widget."""
     monkeypatch.setattr(MidiImportDialog, "exec", lambda self: QDialog.DialogCode.Accepted)
@@ -20,7 +44,45 @@ def accept_import(monkeypatch, mode: str, mapping=()) -> None:
     monkeypatch.setattr(MidiImportDialog, "mapping", lambda self: list(mapping))
 
 
-def test_importing_a_midi_brings_in_its_notes_and_channels(midi_window, tmp_path) -> None:
+def test_exporting_a_midi_writes_note_lyrics_into_the_file(own_window, tmp_path) -> None:
+    own_window.settings.midi.wavetone = False
+    own_window.view.set_channels((Channel(channel=0),))
+    own_window.view.set_notes(((60, 0.0, 1.0, 0, 0, "ら"), (62, 1.0, 1.0, 0, 0, "り"), (64, 2.0, 1.0, 0, 0, "")))
+    path = tmp_path / "with_lyrics.mid"
+
+    assert own_window.export_midi(path) is True
+    mid = mido.MidiFile(file=io.BytesIO(path.read_bytes()), charset="utf-8")
+    found = []
+    for track in mid.tracks:
+        tick = 0
+        for msg in track:
+            tick += msg.time
+            if msg.type == "lyrics":
+                found.append((tick, msg.text))
+    assert found == [(0, "ら"), (midi.PPQ, "り")]
+
+
+def test_import_midi_reads_cp932_lyrics_and_merge_keeps_existing_lyrics(midi_window, tmp_path, monkeypatch) -> None:
+    midi_window.settings.midi.wavetone = False
+    imported_path = tmp_path / "in.mid"
+    write_lyric_midi_with_charset(imported_path, "cp932", ["き", "み"], lead_ticks=4 * 480)
+
+    # replace mode on an empty window brings in Shift-JIS lyrics onto their notes
+    assert midi_window.import_midi(imported_path) is True
+    notes = sorted(midi_window.view.notes(), key=lambda item: item.note.start)
+    assert [item.note.lyric for item in notes] == ["き", "み"]
+
+    # now give the first note a pre-existing lyric and merge another file: existing lyric survives
+    notes[0].note.lyric = "既存"
+    extra = tmp_path / "extra.mid"
+    write_lyric_midi_with_charset(extra, "cp932", ["歌"], lead_ticks=6 * 480)
+    accept_import(monkeypatch, "merge", mapping=[0])
+    assert midi_window.import_midi(extra) is True
+    merged = sorted(midi_window.view.notes(), key=lambda item: item.note.start)
+    assert [item.note.lyric for item in merged] == ["既存", "み", "歌"]
+
+
+def test_import_midi_brings_in_its_notes_and_channels(midi_window, tmp_path) -> None:
     path = tmp_path / "song.mid"
     midi.write(
         path,

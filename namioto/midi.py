@@ -12,6 +12,12 @@ Notes are stored in seconds, as everywhere else in the project, so the tempo map
 on the way in, kept as the grid's map, and written back out as the same set of tempo changes. A
 file with one tempo is a map with one point, so nothing about the single-tempo case changes.
 
+`lyrics` meta events (0x05) carry syllables at their onsets and import onto the nearest matching
+notes without touching note times. MIDI marks no text encoding, and Japanese files often use
+Shift-JIS while Chinese ones use GBK: meta strings are loaded 1:1 through latin-1 to recover the raw
+bytes, then a file-wide encoding is chosen with `charset_normalizer` candidates weighted by text
+plausibility (never `latin1` blind decode, which never fails yet turns CJK into mojibake).
+
 `settings.midi.wavetone` (on by default) drops the leading bar WaveTone's own export writes in front
 of every note and adds it back on the way out; a file whose notes start before that bar did not come
 from WaveTone and is read as it stands.
@@ -19,15 +25,19 @@ from WaveTone and is read as it stands.
 
 from __future__ import annotations
 
+import bisect
+import codecs
 import io
 import os
 import tempfile
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
 import mido
+from charset_normalizer import from_bytes
 
-from namioto import project
+from namioto import params, project
 from namioto.channels import CHANNEL_COUNT, Channel
 from namioto.meter_map import MeterMap
 from namioto.tempo_map import TempoMap, TempoPoint
@@ -66,11 +76,7 @@ def read(path: str | Path, *, wavetone: bool = False, limit: int = CHANNEL_COUNT
 
 def read_bytes(data: bytes, *, wavetone: bool = False, limit: int = CHANNEL_COUNT) -> Imported:
     """Read the same MIDI format from an in-memory export."""
-    try:
-        mid = mido.MidiFile(file=io.BytesIO(data), charset="utf-8")
-    except UnicodeDecodeError:
-        mid = mido.MidiFile(file=io.BytesIO(data), charset="latin1")
-    return _read(mid, wavetone=wavetone, limit=limit)
+    return _read(mido.MidiFile(file=io.BytesIO(data), charset="latin1"), wavetone=wavetone, limit=limit)
 
 
 def _read(mid: mido.MidiFile, *, wavetone: bool, limit: int) -> Imported:
@@ -79,6 +85,7 @@ def _read(mid: mido.MidiFile, *, wavetone: bool, limit: int) -> Imported:
     lead_in = LEAD_IN_BEATS * ppq if wavetone else 0
 
     events: list[tuple[int, int, int, int]] = []  # (tick, channel, pitch, velocity), 0 meaning off
+    raw_lyrics: list[tuple[int, bytes]] = []  # (tick, raw lyric bytes recovered through latin-1)
     programs: dict[int, dict[int, int]] = {}
     volumes: dict[int, dict[int, int]] = {}
     for track in mid.tracks:
@@ -92,6 +99,8 @@ def _read(mid: mido.MidiFile, *, wavetone: bool, limit: int) -> Imported:
                 programs.setdefault(message.channel, {})[tick] = message.program
             elif message.type == "control_change" and message.control == 7:
                 volumes.setdefault(message.channel, {})[tick] = message.value
+            elif message.type == "lyrics":
+                raw_lyrics.append((tick, message.text.encode("latin1")))
 
     # an off sorts before an on of the same tick, so a note ending where the next one starts pairs
     events.sort(key=lambda event: (event[0], event[3]))
@@ -131,6 +140,7 @@ def _read(mid: mido.MidiFile, *, wavetone: bool, limit: int) -> Imported:
                 volume=_before(volumes.get(channel, {}), first, DEFAULT_VOLUME),
             )
         )
+    kept_played = [note for note in played if note[0] in kept]
     notes = tuple(
         project.Note(
             _seconds(tempos, start, ppq),
@@ -138,9 +148,17 @@ def _read(mid: mido.MidiFile, *, wavetone: bool, limit: int) -> Imported:
             pitch,
             channel,
         )
-        for channel, start, end, pitch in played
-        if channel in kept
+        for channel, start, end, pitch in kept_played
     )
+    if raw_lyrics and notes:
+        raw_lyrics.sort(key=lambda item: item[0])
+        decoded = _decode_lyrics([raw for _tick_pos, raw in raw_lyrics])
+        timed_lyrics = [
+            (max(0, tick_pos - lead_in), text)
+            for (tick_pos, _raw), text in zip(raw_lyrics, decoded, strict=True)
+            if text
+        ]
+        notes = _attach_lyrics(notes, [note[1] for note in kept_played], timed_lyrics)
     return Imported(
         channels=tuple(channels),
         notes=notes,
@@ -166,9 +184,10 @@ def write(
     `tempo` is the beat grid's map, or a single BPM for a score that keeps one. One MTrk per channel,
     the first of them carrying the conductor's tempo changes and time signatures, so the notes start
     on track 0; a channel's name is not written, since a name belongs to this project and not to a
-    MIDI channel. A note is written nearest the tick its time names, so one drawn on the roll's grid
-    lands exactly on the tick that grid stands for and one taken from the audio keeps the time it
-    has.
+    MIDI channel. A note's non-empty lyric is written as a `lyrics` (0x05) meta event at that note's
+    start tick on the note's own channel track, in UTF-8. A note is written nearest the tick its
+    time names, so one drawn on the roll's grid lands exactly on the tick that grid stands for and
+    one taken from the audio keeps the time it has.
 
     `meter_map` is the score's bar lengths, which this writer cannot read from `notes`: the file
     needs a time signature, and the notes carry none. It defaults to plain 4/4 so an export with no
@@ -239,6 +258,11 @@ def _build(channels, notes, tempo: TempoMap | float, *, wavetone: bool, meter_ma
         stream.append((0, 1, mido.Message("program_change", channel=entry.channel, program=entry.program)))
         stream.append((0, 1, mido.Message("control_change", channel=entry.channel, control=7, value=entry.volume)))
         stream.extend(
+            (_tick(note.start, tempo_map, ppq) + lead_in, 2, mido.MetaMessage("lyrics", text=note.lyric))
+            for note in notes
+            if note.channel == entry.channel and note.lyric
+        )
+        stream.extend(
             (
                 tick + lead_in,
                 2,
@@ -274,16 +298,116 @@ def _build(channels, notes, tempo: TempoMap | float, *, wavetone: bool, meter_ma
     return mid
 
 
+# Plausible MIDI lyric encodings, in tie-break priority order (Simplified Chinese before Big5).
+_LYRIC_POOL = tuple(codecs.lookup(name).name for name in ("cp932", "gb18030", "euc_jp", "big5", "cp949", "iso8859-1"))
+
+
+def _encoding_family(encoding: str) -> str:
+    name = codecs.lookup(encoding).name
+    if name in ("cp932", "shift_jis", "shift_jis_2004"):
+        return "cp932"
+    if name in ("euc_jp", "euc_jis_2004"):
+        return "euc_jp"
+    if name in ("gb18030", "gb2312", "gbk"):
+        return "gb18030"
+    if name in ("big5", "big5hkscs"):
+        return "big5"
+    return name
+
+
+def _lyric_text_score(text: str, encoding: str) -> float:
+    score = 0.0
+    korean = "949" in encoding or "euc_kr" in encoding
+    for ch in text:
+        code = ord(ch)
+        category = unicodedata.category(ch)
+        if category.startswith("C"):  # C0/C1 controls, private use, unassigned (latin-1 mojibake lands here)
+            score -= 5.0
+        elif code > 0xFFFF:  # stray astral ideographs from misdecoded 2-byte pairs
+            score -= 2.0
+        elif 0xFF61 <= code <= 0xFF9F:  # half-width katakana strings from false Shift-JIS
+            score -= 1.5
+        elif 0x3040 <= code <= 0x30FF:  # natural kana
+            score += 0.8
+        elif 0x4E00 <= code <= 0x9FFF:
+            score += 0.3
+        elif 0xAC00 <= code <= 0xD7A3 and not korean:  # Hangul from false UTF-16/CP949 decoding
+            score -= 0.4
+    return score
+
+
+def _detect_lyric_encoding(blobs: list[bytes]) -> str:
+    """One encoding for a file's lyric events: UTF-8 first, else charset_normalizer + plausibility."""
+    # join with spaces, never bare: a byte pair across blob boundaries could form a phantom CJK char
+    sample = b" ".join(blobs)[:8192]
+    if not sample.strip():
+        return "utf-8"
+    if sample.startswith(b"\xef\xbb\xbf"):
+        return "utf-8-sig"
+    if sample.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return "utf-16"
+    if all(byte < 0x80 for byte in sample):
+        return "ascii"
+    try:
+        decoded = sample.decode("utf-8")
+        if not any(unicodedata.category(ch) == "Cc" for ch in decoded):
+            return "utf-8"
+    except UnicodeDecodeError:
+        pass
+
+    ranks: dict[str, int] = {}
+    for rank, candidate in enumerate(from_bytes(sample)):
+        family = _encoding_family(candidate.encoding)
+        if family not in ranks:
+            ranks[family] = rank
+    best, best_score = "iso8859-1", float("-inf")
+    for encoding in _LYRIC_POOL:
+        try:
+            text = sample.decode(encoding, errors="strict")
+        except UnicodeDecodeError:
+            continue
+        bonus = 0.3 / (1 + ranks[_encoding_family(encoding)]) if _encoding_family(encoding) in ranks else 0.0
+        score = _lyric_text_score(text, encoding) + bonus
+        if score > best_score:
+            best, best_score = encoding, score
+    return best
+
+
+def _decode_lyrics(blobs: list[bytes]) -> list[str]:
+    encoding = _detect_lyric_encoding(blobs)
+    return [raw.decode(encoding, errors="replace").strip("\x00\r\n\t ")[: params.TEXT_LIMIT] for raw in blobs]
+
+
+def _attach_lyrics(notes, note_ticks: list[int], timed_lyrics: list[tuple[int, str]]) -> tuple:
+    """Pair each lyric to an unused note of the closest start tick (one lyric per note at most)."""
+    starts = note_ticks
+    pairs: list[tuple[int, int, int]] = []
+    for li, (ltick, _text) in enumerate(timed_lyrics):
+        center = bisect.bisect_left(starts, ltick)
+        lo, hi = max(0, center - 32), min(len(notes), center + 32)
+        for ni in range(lo, hi):
+            pairs.append((abs(starts[ni] - ltick), li, ni))
+    pairs.sort()
+    used_l: set[int] = set()
+    used_n: set[int] = set()
+    assigned: dict[int, str] = {}
+    for _cost, li, ni in pairs:
+        if li in used_l or ni in used_n:
+            continue
+        used_l.add(li)
+        used_n.add(ni)
+        assigned[ni] = timed_lyrics[li][1]
+    return tuple(note._replace(lyric=assigned.get(index, note.lyric)) for index, note in enumerate(notes))
+
+
 def _tick(seconds: float, tempo: TempoMap, ppq: int) -> int:
     """The tick a time names: the beat the map gives it, on the file's own division."""
     return int(round(tempo.beats_at(seconds) * ppq))
 
 
 def _load(path: str | Path) -> mido.MidiFile:
-    try:
-        return mido.MidiFile(path, charset="utf-8")
-    except UnicodeDecodeError:
-        return mido.MidiFile(path, charset="latin1")  # a file whose text predates anything else
+    # latin-1 never fails and maps every byte 0..255 1:1, so lyric bytes survive untouched to decoding
+    return mido.MidiFile(path, charset="latin1")
 
 
 def _tempo_map(mid: mido.MidiFile) -> list[tuple[int, int]]:

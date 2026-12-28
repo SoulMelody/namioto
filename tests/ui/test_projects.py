@@ -44,6 +44,21 @@ def test_saving_a_project_takes_the_notes_and_the_values_with_it(own_window, tmp
     assert "Saved song.nto" in own_window.statusBar().currentMessage()
 
 
+def test_saving_a_project_writes_note_lyrics_and_reload_restores_them(own_window, tmp_path) -> None:
+    own_window.transport.bpm.setValue(120.0)
+    own_window.view.set_notes([(64, 2.0, 1.0, 0, 0, "歌"), (67, 3.0, 0.5, 0, 0, "こえ"), (69, 4.0, 1.0, 0, 0, "")])
+    path = tmp_path / "song.nto"
+    assert own_window.save_project(path) is True
+
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    assert [entry.get("lyric", "") for entry in raw["notes"]] == ["歌", "こえ", ""]
+    assert [n.lyric for n in project.load(path).notes] == ["歌", "こえ", ""]
+
+    assert own_window.load_project(path) is True
+    notes = sorted(own_window.view.notes(), key=lambda item: item.note.start)
+    assert [item.note.lyric for item in notes] == ["歌", "こえ", ""]
+
+
 def test_loading_a_project_brings_the_notes_and_the_values_back(own_window, tmp_path, monkeypatch) -> None:
     other = project.default_settings()
     other.tempo.bpm = 120.0  # not 60: at 120 BPM a beat and a second differ, so the conversion shows

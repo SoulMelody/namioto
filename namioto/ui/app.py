@@ -1195,6 +1195,7 @@ class MainWindow(QMainWindow):
                     note.pitch,
                     note.channel,
                     note.id,
+                    lyric=note.note.lyric,
                 )
                 for note in self.view.notes()
             )
@@ -1285,6 +1286,8 @@ class MainWindow(QMainWindow):
                             self.view.to_beats(note.start),
                             self.view.to_beats(note.start + note.duration) - self.view.to_beats(note.start),
                             note.channel,
+                            0,
+                            note.lyric,
                         )
                         for note in imported.notes
                     ],
@@ -1320,13 +1323,18 @@ class MainWindow(QMainWindow):
                 channels.get(place, Channel(channel=place)), program=wanted.program, volume=wanted.volume
             )
             landing[wanted.channel] = place
-        kept = [(note.pitch, note.start, note.duration, note.channel, note.id) for note in self.view.notes()]
+        kept = [
+            (note.pitch, note.start, note.duration, note.channel, note.id, note.note.lyric)
+            for note in self.view.notes()
+        ]
         arriving = [
             (
                 note.pitch,
                 self.view.to_beats(note.start),
                 self.view.to_beats(note.start + note.duration) - self.view.to_beats(note.start),
                 landing[note.channel],
+                0,
+                note.lyric,
             )
             for note in imported.notes
         ]
@@ -1339,6 +1347,7 @@ class MainWindow(QMainWindow):
                 self.view.length_to_seconds(note.duration, note.start),
                 note.pitch,
                 note.channel,
+                lyric=note.note.lyric,
             )
             for note in self.view.notes()
         )

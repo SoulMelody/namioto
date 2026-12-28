@@ -77,6 +77,95 @@ def test_a_files_track_name_is_ignored(tmp_path) -> None:
     assert midi.read(path).channels[0].name == ""
 
 
+def test_export_writes_lyrics_as_lyric_meta_events_on_the_notes_channel(tmp_path) -> None:
+    channels = (Channel(channel=0), Channel(channel=2))
+    notes = (
+        project.Note(0.5, 0.5, 60, 0, lyric="歌"),
+        project.Note(1.0, 0.5, 62, 0),  # no lyric: writes no lyric event
+        project.Note(1.0, 0.5, 64, 2, lyric="きみ"),
+    )
+    data = midi.to_bytes(channels, notes, 120.0)
+    mid = mido.MidiFile(file=io.BytesIO(data), charset="utf-8")
+    lyrics_by_track = []
+    for track in mid.tracks:
+        tick = 0
+        found = []
+        for msg in track:
+            tick += msg.time
+            if msg.type == "lyrics":
+                found.append((tick, msg.text))
+        lyrics_by_track.append(found)
+    # track 0 holds channel 0, track 1 channel 2; 0.5 s at 120 BPM is 1 beat; UTF-8 survives roundtrip
+    assert lyrics_by_track == [[(midi.PPQ, "歌")], [(2 * midi.PPQ, "きみ")]]
+
+    late = midi.to_bytes(channels, notes, 120.0, wavetone=True)
+    mid_late = mido.MidiFile(file=io.BytesIO(late), charset="utf-8")
+    lead = midi.LEAD_IN_BEATS * midi.PPQ
+    absolute = 0
+    ticks = []
+    for msg in mid_late.tracks[0]:
+        absolute += msg.time
+        if msg.type == "lyrics":
+            ticks.append(absolute)
+    assert ticks == [lead + midi.PPQ]
+
+
+def write_lyric_midi_with_charset(path, encoding: str, lyrics: list[str], lead_ticks: int = 0, ppq: int = 480) -> None:
+    """Build a real MIDI file whose `lyrics` meta events are encoded in `encoding` raw bytes."""
+    mid = mido.MidiFile(type=1, ticks_per_beat=ppq, charset=encoding)
+    track = mido.MidiTrack()
+    track.append(mido.MetaMessage("set_tempo", tempo=500000, time=0))  # 120 BPM: 480 ticks per beat
+    raw_events = []  # (absolute_tick, priority, message)
+    for i, lyric in enumerate(lyrics):
+        start = lead_ticks + i * 480
+        pitch = 60 + (i % 5)
+        raw_events.append((start, 2, mido.Message("note_on", channel=0, note=pitch, velocity=100)))
+        raw_events.append((start + 400, 1, mido.Message("note_off", channel=0, note=pitch, velocity=0)))
+        raw_events.append((start + 2, 0, mido.MetaMessage("lyrics", text=lyric)))  # a couple of ticks late
+    raw_events.append((0, 3, mido.MetaMessage("track_name", name="Vocal Track")))
+    raw_events.sort(key=lambda item: (item[0], item[1]))
+    prev = 0
+    for tick, _order, message in raw_events:
+        message.time = tick - prev
+        prev = tick
+        track.append(message)
+    mid.tracks.append(track)
+    mid.save(path)
+
+
+@pytest.mark.parametrize(
+    "encoding,lyrics",
+    [
+        ("utf-8", ["ら", "り", "歌", "雲"]),
+        ("cp932", ["あいう", "歌", "ら", "り", "故", "人"]),
+        ("euc_jp", ["更に雨", "雲煙", "故人", "離る"]),
+        ("gbk", ["歌词", "隔窗", "雨叹", "霜雪", "寒在", "世情"]),
+        ("big5", ["歌詞", "隔窗", "雨歎", "霜雪", "寒在"]),
+    ],
+)
+@pytest.mark.parametrize("wavetone", [False, True])
+def test_midi_lyrics_import_handles_non_utf8_encodings(tmp_path, encoding, lyrics, wavetone) -> None:
+    lead = midi.LEAD_IN_BEATS * midi.PPQ if wavetone else 0
+    path = tmp_path / f"{encoding}-{wavetone}.mid"
+    write_lyric_midi_with_charset(path, encoding, lyrics, lead_ticks=lead)
+
+    imported = midi.read(path, wavetone=wavetone)
+    assert len(imported.notes) == len(lyrics)
+    assert [n.lyric for n in imported.notes] == lyrics
+
+
+def test_utf8_lyric_export_and_import_roundtrip_preserves_lyrics(tmp_path) -> None:
+    channels = (Channel(channel=0),)
+    notes = (
+        project.Note(0.0, 0.4, 60, 0, lyric="雨"),
+        project.Note(0.5, 0.4, 62, 0),  # unlyric'd note in between stays lyric-less
+        project.Note(1.0, 0.4, 64, 0, lyric="雲"),
+    )
+    path = midi.write(tmp_path / "roundtrip.mid", channels, notes, 120.0)
+    imported = midi.read(path)
+    assert [(round(n.start, 3), n.lyric) for n in imported.notes] == [(0.0, "雨"), (0.5, ""), (1.0, "雲")]
+
+
 def test_the_export_puts_every_note_where_it_belongs(tmp_path) -> None:
     """A note sits at its own tick, with nothing in front of it: WaveTone starts one bar late,
     and copying that would make our own round trips drift a bar."""
