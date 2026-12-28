@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
-from namioto.lyrics import map_words_to_notes
+import pytest
+
+from namioto.lyrics import interpolate_missing_spans, map_words_to_notes, split
 
 
 def test_overlapping_syllables_land_on_their_matching_notes() -> None:
@@ -43,3 +45,15 @@ def test_words_never_swap_note_order() -> None:
 def test_empty_inputs_return_empty_mapping() -> None:
     assert map_words_to_notes([], [("き", 0.0, 1.0)]) == {}
     assert map_words_to_notes([(0.0, 1.0)], []) == {}
+
+
+def test_split_rejects_an_unknown_mode() -> None:
+    with pytest.raises(ValueError, match="unknown lyric split mode"):
+        split("あいう", "lines")
+
+
+def test_interpolation_handles_leading_and_trailing_missing_runs() -> None:
+    filled = interpolate_missing_spans(["甲", "乙", "丙"], [None, (1.0, 1.4), None])
+    assert len(filled) == 3
+    assert all(e > s >= 0.0 for _w, s, e in filled)
+    assert [w for w, _s, _e in filled] == ["甲", "乙", "丙"]

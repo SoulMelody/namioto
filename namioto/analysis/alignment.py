@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Lyric alignment as the editor uses it: the run's parameters, their store, and the child entries.
 
-Qt-free on purpose, and free of `namioto.analysis.omniasr_aligner` too: importing that would be
-harmless, but the ONNX model is reached only in the spawned process, which is also where the
-weights are fetched and `onnxruntime` opens its session, so a crash cannot touch the GUI and
-opening the editor never loads a model.
+Qt-free on purpose: model weights are reached only in the spawned process, which is where the
+weights are fetched and `onnxruntime` or `torch` loads the model, so a crash cannot touch the GUI
+and opening the editor never loads a model. Chinese and Cantonese first get global coarse word
+times from OmniaSR CTC-300M and are then refined locally with OpenVPI TiFA 1.0 (official PyTorch
+checkpoint and inference code, phoneme G2P via
+`g2pflow`); other languages use OmniaSR CTC alone. If TiFA's PyTorch runtime or checkpoint cannot
+be prepared, that run falls back to the OmniaSR CTC result.
 
 Two jobs live here because they are the two halves of one window. `align` puts a time on words the
 user already has; `recognize` writes the words themselves, for a lyric nobody has typed yet. Only
@@ -34,7 +37,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from namioto import params
-from namioto.analysis import devices, omniasr_aligner, qwen_asr
+from namioto.analysis import devices, omniasr_aligner, qwen_asr, tifa_fa
 from namioto.params import Field
 from namioto.utils import config_dir, data_dir, file_stamp, resolved, write_json
 
@@ -50,8 +53,17 @@ PARAMETERS: tuple[Field, ...] = (
         "choice",
         "Japanese",
         "Language",
-        "The language the lyrics are in; the model aligns text it is given, so this only picks its reading",
+        "Chinese/Cantonese refine with TiFA over OmniaSR anchors; other languages use OmniaSR CTC",
         choices=LANGUAGE_CODES,
+    ),
+    Field(
+        "lyric_split",
+        "choice",
+        "characters",
+        "Lyric split",
+        "How the lyric box splits into units for alignment: one character each, or one whitespace word each",
+        choices=("characters", "whitespace"),
+        labels=("Per character", "By whitespace"),
     ),
     Field(
         "asr_language",
@@ -94,7 +106,8 @@ PARAMETERS: tuple[Field, ...] = (
         "text",
         "",
         "Weights",
-        "A directory holding the OmniaSR CTC ONNX checkpoint; empty uses the downloaded copy in the data directory",
+        "Custom weights folder for the active aligner (TiFA PyTorch for Chinese/Cantonese, "
+        "OmniaSR ONNX otherwise); empty downloads to the data directory",
     ),
 )
 
@@ -137,10 +150,15 @@ def run_key(path: Any, words: Sequence[str], parameters: Any) -> str:
     raw one are the same run, so re-snapping a stored one costs nothing.
     """
     values = coerce_parameters(parameters)
+    backend_id = (
+        f"tifa-pt:{tifa_fa.REVISION}:p{tifa_fa.PIPELINE_VERSION}"
+        if tifa_fa.supports(values["language"])
+        else omniasr_aligner.REVISION
+    )
     identity = {
         "audio": list(file_stamp(path)),
         "words": list(words),
-        "model": omniasr_aligner.REVISION,
+        "model": backend_id,
         "parameters": {
             item.name: values[item.name]
             for item in PARAMETERS
@@ -223,21 +241,15 @@ def snap_onsets(spans, tempo: float, cells: int, phase: float = 0.0):
 def align(path: str, words: Sequence[str], starts: Sequence[float], parameters: dict, queue) -> None:
     """Align one audio file's words, reporting through `queue`: a spawned process's whole job.
 
-    The CTC model runs one global alignment over the whole file (its emission pass windows internally
-    at a flat memory cost), so `starts` is accepted for the dialog's job interface and not used to cut
-    audio slices — cutting by guessed note starts stranded lyric words past the last guessed start.
+    Neither backend blindly cuts audio by note starts (`starts` is only a fallback anchor hint):
+    OmniaSR CTC aligns the whole file in one global pass (used alone for non-Chinese/Cantonese and
+    as coarse anchors for TiFA); TiFA then refines each word inside tight windows around those
+    rough anchor times.
     """
     values = coerce_parameters(parameters)
     try:
         try:
-            queue.put(("log", f"OmniaSR CTC-300M (ONNX), {values['language']}"))
-            folder = omniasr_aligner.resolve_model(
-                values["model_dir"] or None,
-                progress=lambda done, total: queue.put(("progress", "weights", done, total)),
-            )
-            queue.put(("log", f"weights at {folder}"))
-            model = omniasr_aligner.load(folder, device=devices.resolve(values["device"]))
-            found = _align_song(model, path, words, values["language"], queue)
+            found = _run_alignment(path, words, values, queue, starts=starts)
             placed = sum(1 for span in found if span is not None)
             queue.put(("log", f"{placed} of {len(words)} words placed"))
             queue.put(("done", found))
@@ -247,6 +259,63 @@ def align(path: str, words: Sequence[str], starts: Sequence[float], parameters: 
             raise
     except Exception:  # the child must report a crash rather than take the queue down with it
         queue.put(("error", traceback.format_exc()))
+
+
+def _run_alignment(
+    path: str, words: Sequence[str], values: dict, queue, starts: Sequence[float] | None = None
+) -> list[tuple[float, float] | None]:
+    """Route Chinese/Cantonese to TiFA refined over OmniaSR coarse anchors; others to OmniaSR."""
+    import gc
+
+    language = values["language"]
+    device = devices.resolve(values["device"])
+    if tifa_fa.supports(language):
+        coarse: list[tuple[float, float] | None] | None = None
+        try:
+            queue.put(("log", f"OmniaSR CTC coarse anchors, {language}"))
+            omni_folder = omniasr_aligner.resolve_model(
+                values["model_dir"] or None,
+                progress=lambda done, total: queue.put(("progress", "weights", done, total)),
+            )
+            omni_model = omniasr_aligner.load(omni_folder, device=device)
+            coarse = _align_song(omni_model, path, words, language, queue)
+            del omni_model
+            gc.collect()
+        except Exception as error:  # coarse anchors are an aid; TiFA can still run without them
+            queue.put(("log", f"OmniaSR coarse pass skipped ({type(error).__name__}: {error})"))
+        try:
+            queue.put(("log", f"TiFA 1.0 official PyTorch refinement, {language}"))
+            folder = tifa_fa.resolve_model(
+                values["model_dir"] or None,
+                progress=lambda done, total: queue.put(("progress", "weights", done, total)),
+            )
+            queue.put(("log", f"weights at {folder}"))
+            model = tifa_fa.load(folder, device=device)
+        except (ImportError, FileNotFoundError, OSError) as error:
+            queue.put(("log", f"TiFA PyTorch unavailable ({error}); falling back to OmniaSR CTC"))
+            if coarse is not None:
+                return coarse
+        else:
+            if coarse is None and starts and len(starts) >= 2 and starts[-1] > starts[0]:
+                coarse = _anchors_from_note_starts(words, starts)
+            return tifa_fa.align_song(model, path, list(words), language, queue, anchors=coarse)
+    queue.put(("log", f"OmniaSR CTC-300M (ONNX), {language}"))
+    folder = omniasr_aligner.resolve_model(
+        values["model_dir"] or None,
+        progress=lambda done, total: queue.put(("progress", "weights", done, total)),
+    )
+    queue.put(("log", f"weights at {folder}"))
+    model = omniasr_aligner.load(folder, device=device)
+    return _align_song(model, path, words, language, queue)
+
+
+def _anchors_from_note_starts(
+    words: Sequence[str], starts: Sequence[float]
+) -> list[tuple[float, float] | None]:
+    """Fallback coarse spans evenly spread between the first and last note start."""
+    first, last = float(starts[0]), float(starts[-1])
+    step = (last - first) / max(1, len(words))
+    return [(first + i * step, first + (i + 0.8) * step) for i in range(len(words))]
 
 
 def _align_song(model, path: str, words, language: str, queue) -> list[tuple[float, float] | None]:
@@ -298,7 +367,7 @@ def recognize(path: str, parameters: dict, channel) -> None:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="namioto-cli align",
-        description="Put a time on every word of a lyric with OmniaSR CTC-300M (ONNX).",
+        description="Put a time on every lyric word with TiFA (Chinese/Cantonese) or OmniaSR CTC (other languages).",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("audio", help="audio file to align against; a separated vocal works best")
@@ -309,7 +378,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--language", choices=LANGUAGE_CODES, default="Japanese", help="language of the lyric")
     parser.add_argument("--device", choices=devices.RUN_CHOICES, default="cpu", help="where the model runs")
-    parser.add_argument("--model", type=pathlib.Path, help="directory holding the checkpoint")
+    parser.add_argument("--model", type=pathlib.Path, help="directory holding the active aligner's checkpoint")
     parser.add_argument("--json", action="store_true", help="print the spans as JSON")
     return parser.parse_args(argv)
 
@@ -333,12 +402,10 @@ def main(argv: list[str] | None = None) -> int:
         }
     )
     try:
-        folder = omniasr_aligner.resolve_model(args.model, progress=report_download)
-    except (OSError, ValueError) as error:
+        found = _run_alignment(args.audio, words, parameters, _SilentQueue())
+    except (OSError, ImportError, ValueError) as error:
         print(f"No weights to use: {error}", file=sys.stderr)
         return 2
-    model = omniasr_aligner.load(folder, device=devices.resolve(parameters["device"]))
-    found = _align_song(model, args.audio, words, parameters["language"], _SilentQueue())
     if args.json:
         payload = {
             "words": words,

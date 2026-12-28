@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import soundfile
 
-from namioto.analysis import alignment, omniasr_aligner, qwen_asr
+from namioto.analysis import alignment, omniasr_aligner, qwen_asr, tifa_fa
 
 AUDIO = "/tmp/song.wav"
 
@@ -84,6 +84,71 @@ def test_alignment_aligns_the_whole_file_without_cutting_by_guessed_starts(tmp_p
     messages = drain(channel)
     assert calls == [(str(audio), "き み の")]  # the original full file, in one pass
     assert messages[-1] == ("done", [(0.0, 0.5), (1.0, 1.5), (2.0, 2.5)])
+
+
+def test_chinese_routes_to_tifa_and_japanese_to_omniasr(tmp_path, monkeypatch) -> None:
+    audio = tmp_path / "song.wav"
+    soundfile.write(audio, np.zeros(16000, dtype=np.float32), 16000)
+    calls: list[str] = []
+
+    monkeypatch.setattr(tifa_fa, "resolve_model", lambda *a, **kw: tmp_path)
+    monkeypatch.setattr(tifa_fa, "load", lambda folder, device="cpu": {"tifa": True})
+
+    def fake_tifa(model, path, words, language, queue, anchors=None):
+        calls.append(f"tifa:{language}:{len(words)}")
+        assert anchors is not None and len(anchors) == len(words)  # coarse anchors passed through
+        return [(float(i), float(i) + 0.4) for i in range(len(words))]
+
+    monkeypatch.setattr(tifa_fa, "align_song", fake_tifa)
+    monkeypatch.setattr(omniasr_aligner, "resolve_model", lambda *a, **kw: tmp_path)
+    monkeypatch.setattr(omniasr_aligner, "load", lambda folder, device="cpu": object())
+    monkeypatch.setattr(
+        omniasr_aligner,
+        "align",
+        lambda m, p, text, lang: (
+            calls.append(f"omnia:{lang}")
+            or [omniasr_aligner.Unit(c, i, i + 0.5) for i, c in enumerate(text.split())]
+        ),
+    )
+
+    zh_channel: queue.Queue = queue.Queue()
+    alignment.align(str(audio), ["嶙", "峋"], [0.0, 1.0], {"language": "Chinese"}, zh_channel)
+    assert calls == ["omnia:Chinese", "tifa:Chinese:2"]
+    assert drain(zh_channel)[-1] == ("done", [(0.0, 0.4), (1.0, 1.4)])
+
+    ja_channel: queue.Queue = queue.Queue()
+    alignment.align(str(audio), ["あ", "い"], [0.0, 1.0], {"language": "Japanese"}, ja_channel)
+    assert calls == ["omnia:Chinese", "tifa:Chinese:2", "omnia:Japanese"]
+    assert drain(ja_channel)[-1] == ("done", [(0.0, 0.5), (1.0, 1.5)])
+
+
+def test_tifa_missing_runtime_falls_back_to_omniasr(tmp_path, monkeypatch) -> None:
+    audio = tmp_path / "song.wav"
+    soundfile.write(audio, np.zeros(16000, dtype=np.float32), 16000)
+    monkeypatch.setattr(tifa_fa, "resolve_model", lambda *a, **kw: (_ for _ in ()).throw(FileNotFoundError("no ckpt")))
+    monkeypatch.setattr(omniasr_aligner, "resolve_model", lambda *a, **kw: tmp_path)
+    monkeypatch.setattr(omniasr_aligner, "load", lambda folder, device="cpu": object())
+    monkeypatch.setattr(
+        omniasr_aligner,
+        "align",
+        lambda m, p, text, lang: [omniasr_aligner.Unit("嶙", 0.0, 0.5), omniasr_aligner.Unit("峋", 0.5, 1.0)],
+    )
+    channel: queue.Queue = queue.Queue()
+
+    alignment.align(str(audio), ["嶙", "峋"], [0.0, 0.5], {"language": "Cantonese"}, channel)
+
+    messages = drain(channel)
+    assert any("falling back to OmniaSR CTC" in msg[1] for msg in messages if msg[0] == "log")
+    assert messages[-1] == ("done", [(0.0, 0.5), (0.5, 1.0)])
+
+
+def test_run_key_separates_tifa_and_omniasr_backends() -> None:
+    values = alignment.default_parameters()
+    zh_key = alignment.run_key(AUDIO, ["嶙", "峋"], dict(values, language="Chinese"))
+    ja_key = alignment.run_key(AUDIO, ["嶙", "峋"], dict(values, language="Japanese"))
+    yue_key = alignment.run_key(AUDIO, ["嶙", "峋"], dict(values, language="Cantonese"))
+    assert zh_key != ja_key
+    assert zh_key != yue_key
 
 
 def test_the_run_key_follows_the_words_and_leaves_quantize_out() -> None:

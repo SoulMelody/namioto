@@ -48,12 +48,30 @@ Neither wheels nor frozen builds bundle analysis models. Model publishing uses
 
 ## Alignment weights
 
-The aligner is **OmniaSR CTC 300M** (`SajayR/omniasr-ctc-300m-forced-aligner`, Apache-2.0, Meta Omnilingual
-ASR weights): a single 1.3 GB fp32 ONNX graph `onnx/model.onnx` run in-process with `onnxruntime` and a
-pure NumPy CTC Viterbi trellis (no `torch`, `ctc-forced-aligner` or `tokenizers` needed for alignment).
-`namioto.analysis.omniasr_aligner` fetches the pinned revision from the Hugging Face endpoint in
-Settings → Network into `<data dir>/namioto/models/omniasr-ctc-300m-onnx`. Point `--model DIR` at a
-local copy to skip the fetch. The revision is pinned in `CHECKPOINT.revision`.
+Alignment picks its backend from the **Language** parameter (`namioto/analysis/alignment.py`):
+
+- **Chinese and Cantonese** use a **coarse-to-fine pipeline**: first an **OmniaSR CTC** global pass over
+  the whole file gives rough per-word times (the OmniaSR ONNX session is freed before TiFA loads), then
+  **OpenVPI TiFA 1.0 official PyTorch** (`namioto/analysis/tifa_fa.py`) refines them. TiFA runs OpenVPI's
+  own inference model (`inference/backend.py` and its supporting modules vendored byte-for-byte under
+  `namioto/analysis/_tifa_official/`, MIT `LICENSE` included; no VWA runtime and no third-party ONNX
+  conversion). G2P uses OpenVPI's `g2pflow` (`chinese-pinyin` / `yue-jyutping`) so rare Hanzi such as
+  `嶙峋` are mapped through pronunciation rather than dropped by a character vocabulary. TiFA is an
+  utterance-level aligner and compresses surplus words into instrumental passages if given text outside
+  the window's sung range, so each TiFA window refines a disjoint core group of words (~12 s of coarse
+  span, at most 36 words) embedded inside 4 neighbor context words on each side, with audio spanning
+  those context words plus 1.5 s of edge padding (only core words are reported). Zero-width skipped
+  phonemes are omitted per OpenVPI's official `skip_handling="omit"` post-processing; TiFA word spans
+  are accepted only at 0.08–4.0 s width when they intersect the word's rough anchor interval (±2 s),
+  otherwise the width-capped rough span (≤2.5 s) is kept and output starts are kept non-decreasing. If `torch` or a valid
+  TiFA checkpoint cannot be prepared, that run falls back to the OmniaSR CTC result. TiFA requires a
+  `torch` install (already present with the `cpu` / `cuda` extras or a separation environment).
+- **All other languages** use **OmniaSR CTC 300M** (`SajayR/omniasr-ctc-300m-forced-aligner`, Apache-2.0,
+  Meta Omnilingual ASR weights): a single 1.3 GB fp32 ONNX graph `onnx/model.onnx` run with `onnxruntime`
+  and a pure NumPy CTC Viterbi trellis. `namioto.analysis.omniasr_aligner` fetches the pinned revision
+  from the Hugging Face endpoint in Settings → Network into
+  `<data dir>/namioto/models/omniasr-ctc-300m-onnx`. Point `--model DIR` at a local copy to skip the
+  fetch. The revision is pinned in `CHECKPOINT.revision`.
 
 Aligned word times are matched monotonically (maximum overlap) onto the existing transcribed notes'
 `lyric` attributes; notes' starts, durations and pitches are never changed by alignment.

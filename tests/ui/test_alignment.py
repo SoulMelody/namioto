@@ -274,7 +274,7 @@ def test_accepting_maps_words_onto_overlapping_notes_without_moving_them(own_win
     assert second.lyric_text == "み"
 
 
-def test_alignment_keeps_pitch_order_and_never_moves_notes_with_none_spans(own_window, monkeypatch) -> None:
+def test_alignment_keeps_pitch_order_and_interpolates_none_spans_without_moving_notes(own_window, monkeypatch) -> None:
     own_window.audio_path = "/tmp/song.wav"
     later = own_window.view.add_note(64, 1.2, 0.8)  # added first so scene order differs from time order
     early = own_window.view.add_note(60, 0.0, 0.9)
@@ -291,9 +291,10 @@ def test_alignment_keeps_pitch_order_and_never_moves_notes_with_none_spans(own_w
 
     own_window._open_align()
 
-    # early overlaps span 0 (あ); mid sits in the gap of None; later overlaps span 2 (う) most
+    # early overlaps span 0 (あ); None span for い is interpolated into the gap between あ and う
+    # and lands on the overlapping mid note; later gets う; no note is moved
     assert [(n.note.start, n.note.duration, n.note.pitch) for n in (early, mid, later)] == original
-    assert [n.note.lyric for n in (early, mid, later)] == ["あ", "", "う"]
+    assert [n.note.lyric for n in (early, mid, later)] == ["あ", "い", "う"]
     assert [n.lyric_text for n in (early, mid, later)] == [n.note.lyric for n in (early, mid, later)]
     own_window.view.undo()
     restored = sorted(own_window.view.notes(), key=lambda item: item.note.start)

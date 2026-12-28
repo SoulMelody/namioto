@@ -27,6 +27,7 @@ import os
 import sys
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -864,7 +865,15 @@ class MainWindow(QMainWindow):
         """A player that has to be built again - for another tuning - takes the notes over."""
         playing = self.player.is_playing
         position = self._position()
-        self.player.stop()
+        old_player = self.player
+        old_player.stop()
+        port = getattr(old_player, "port", None)
+        if port is not None and callable(getattr(port, "close", None)):
+            # close before opening the new one: exclusive WinMM ports refuse a second handle
+            with suppress(Exception):
+                port.close()
+        if callable(getattr(old_player, "deleteLater", None)):
+            old_player.deleteLater()
         self.player, self.player_name = self._make_player()
         self._current_player_key = self._player_key()
         self.player.gain = self.mix.midi_volume.value() / 100.0
@@ -1147,6 +1156,10 @@ class MainWindow(QMainWindow):
         except (OSError, ValueError) as error:
             self.statusBar().showMessage(i18n.tr("Project could not be opened: {error}", error=error))
             return False
+        # Stop audio and MIDI playback before the tempo map, channels, notes and player change under
+        # them: reloading a project mid-playback otherwise leaves timers and synth port callbacks
+        # running against half-replaced document state.
+        self._stop()
         self._loading = True
         try:
             self.project_settings = opened.settings
@@ -1418,21 +1431,26 @@ class MainWindow(QMainWindow):
                 (item.note for item in self.view.notes() if item.note.channel == self.view.active_channel),
                 key=lambda note: (note.start, note.id),
             )
-            self._apply_aligned_lyrics(target_notes, dialog.lyrics_text(), dialog.spans())
+            self._apply_aligned_lyrics(
+                target_notes,
+                dialog.lyrics_text(),
+                dialog.spans(),
+                dialog.parameters()["lyric_split"],
+            )
 
-    def _apply_aligned_lyrics(self, notes, text: str, spans) -> None:
+    def _apply_aligned_lyrics(self, notes, text: str, spans, split_mode: str = "characters") -> None:
         """Put the timed lyric words on the notes they overlap, leaving note times and pitches alone.
 
         Transcribed notes already sit where their pitch sounds; moving them onto word spans would
-        detach pitch from the waveform. `words.map_words_to_notes` instead pairs words and notes
-        monotonically by overlap, so pitch order never permutes and notes in pauses are skipped.
+        detach pitch from the waveform. `words.map_words_to_notes` instead pairs syllable onsets
+        with note onsets monotonically, so pitch order never permutes, melisma syllables sit on
+        their onset note rather than a later long fragment, and notes in pauses are skipped.
         """
-        tokens = words.split(text)
-        timed_words = []
-        for index, token in enumerate(tokens[: len(spans)]):
-            span = spans[index]
-            if span is not None and any(ch.isalnum() for ch in token):
-                timed_words.append((token, self.view.to_beats(span[0]), self.view.to_beats(span[1])))
+        tokens = words.split(text, split_mode)
+        interpolated = words.interpolate_missing_spans(tokens, spans)
+        timed_words = [
+            (token, self.view.to_beats(start), self.view.to_beats(end)) for token, start, end in interpolated
+        ]
         assignment = words.map_words_to_notes([(note.start, note.end) for note in notes], timed_words)
         values = [assignment.get(index, "") for index in range(len(notes))]
         message = i18n.tr("Mapped {count} words onto notes without moving their timing", count=len(assignment))

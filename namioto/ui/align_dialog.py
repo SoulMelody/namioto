@@ -277,7 +277,7 @@ class AlignDialog(QDialog):
 
     def _start(self) -> None:
         text = self.lyrics_text()
-        self.words = words.split(text)
+        self.words = words.split(text, self.parameters()["lyric_split"])
         self.starts = self._word_starts(self.words)
         if not self.words:
             self._fail(tr("Enter lyrics or recognize them before aligning"))
@@ -416,7 +416,12 @@ class AlignDialog(QDialog):
                 self.progress.setRange(0, 1)
                 self.progress.setValue(1)
                 self.progress_label.setText(tr("Lyrics recognized"))
-                self._log_line(tr("{count} words recognized", count=len(words.split(text))))
+                self._log_line(
+                    tr(
+                        "{count} words recognized",
+                        count=len(words.split(text, self.parameters()["lyric_split"])),
+                    )
+                )
                 self._set_busy(False)
             elif self._stage == SEPARATION:
                 self._settle_separation(dict(message[1]))

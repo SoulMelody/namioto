@@ -59,6 +59,22 @@ def test_saving_a_project_writes_note_lyrics_and_reload_restores_them(own_window
     assert [item.note.lyric for item in notes] == ["歌", "こえ", ""]
 
 
+def test_opening_a_project_stops_playback_before_replacing_state(own_window, tmp_path, monkeypatch) -> None:
+    own_window.view.set_notes([(64, 2.0, 1.0)])
+    path = tmp_path / "playing.nto"
+    assert own_window.save_project(path) is True
+    own_window.project_dirty = False
+
+    stopped: list[str] = []
+    monkeypatch.setattr(own_window.song, "stop", lambda: stopped.append("song"))
+    monkeypatch.setattr(own_window.player, "stop", lambda: stopped.append("player"))
+    monkeypatch.setattr(type(own_window), "load_audio", lambda _self, _path: None)
+    monkeypatch.setattr(own_window, "_is_playing", lambda: False)
+
+    assert own_window.load_project(path) is True
+    assert "song" in stopped and "player" in stopped
+
+
 def test_loading_a_project_brings_the_notes_and_the_values_back(own_window, tmp_path, monkeypatch) -> None:
     other = project.default_settings()
     other.tempo.bpm = 120.0  # not 60: at 120 BPM a beat and a second differ, so the conversion shows
