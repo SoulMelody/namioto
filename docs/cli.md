@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Editor guide](usage.md) · [Lyrics](lyrics.md)
 
-Examples below assume the source checkout and `uv sync --extra ort-cpu` setup. Prefix commands
+Examples below assume the source checkout and `uv sync --extra cpu` setup. Prefix commands
 with `uv run` in that environment. `namioto-cli` runs tasks without a GUI; `namioto-ctl`
 controls an already running editor.
 
@@ -74,7 +74,7 @@ uv run namioto-cli muscriptor
 
 MuScriptor keeps one part per instrument it hears, so its MIDI file has one track per part, each
 naming its General MIDI program. `--instrument` narrows what may be decoded; leaving it out keeps
-whatever the model hears. The command needs the `pytorch-cpu` extra (or `ort-cuda` on an NVIDIA
+whatever the model hears. The command needs the `cpu` extra (or `cuda` on an NVIDIA
 machine), because the package runs on torch rather than ONNX Runtime.
 
 | Size | Checkpoint |
@@ -117,23 +117,23 @@ uv run namioto-cli align vocal.wav --words "き み の" --json
 `--words` is one word per note, in the order they sound; the command aligns the whole file in one CTC
 pass and writes the time it found for each word. A word the model could not place comes back as `null`.
 
-The command needs an ONNX Runtime extra (`ort-cpu`, `ort-cuda` or `ort-webgpu`), because the aligner runs through ONNX Runtime rather than PyTorch.
+The command needs an ONNX Runtime extra (`cpu`, `cuda` or `ort-webgpu`), because the aligner runs through ONNX Runtime rather than PyTorch.
 Weights are fetched from the Hugging Face endpoint in Settings → Network on first use, or read from
 `--model DIR` (an OmniaSR CTC ONNX checkpoint directory holding `onnx/model.onnx` and `vocab.json`). See [development](development.md#alignment-weights).
 
 ## Devices and models
 
-The initial `uv sync --extra ort-cpu` installs ONNX Runtime for CPU analysis. Alternatively:
+The initial `uv sync --extra cpu` installs ONNX Runtime for CPU analysis. Alternatively:
 
 ```bash
-uv sync --extra ort-cuda
+uv sync --extra cuda
 # Or:
 uv sync --extra ort-webgpu
 # Source separation, on top of either:
 uv sync --extra separation
 ```
 
-`ort-cuda` also installs torch and MuScriptor (lyric alignment and Qwen ASR run on any of the three ONNX Runtime extras). CUDA requires the GPU runtime, CUDA 12 and cuDNN 9. WebGPU uses
+`cuda` also installs torch and MuScriptor (lyric alignment and Qwen ASR run on any of the three ONNX Runtime extras). CUDA requires the GPU runtime, CUDA 12 and cuDNN 9. WebGPU uses
 Vulkan with the CPU runtime and a provider plugin. CPU and CUDA builds conflict: select one, not
 both. The editor's Settings → Devices chooses the backend used by `--device gpu`. If a GPU provider
 cannot be created, ONNX Runtime reports it and continues on CPU.

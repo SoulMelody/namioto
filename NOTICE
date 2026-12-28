@@ -86,7 +86,7 @@ Third-party code and assets
   AGPL-3.0
 - Used for: extracting one part per instrument from instrumental audio. Unlike GAME, MuScriptor is
   not converted to ONNX: the program installs the package and runs it on torch, so it is only
-  offered by the `pytorch-cpu` and `ort-cuda` extras. `namioto/analysis/muscriptor.py` is this
+  offered by the `cpu` and `cuda` extras. `namioto/analysis/muscriptor.py` is this
   project's own code — it fetches the checkpoint, copies its weights and reads the note events; the
   decoding itself stays in the upstream package.
 - The checkpoints are not redistributed here: they are gated on Hugging Face and fetched on first

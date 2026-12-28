@@ -53,7 +53,7 @@ Type or paste a lyric into it, or let the model hear it, and then **Align**:
   model put it.
 - The weights are fetched on first use from the Hugging Face endpoint in Settings → Network, which
   defaults to the domestic mirror. A GPU run needs a CUDA build of torch, which is what the
-  `ort-cuda` extra installs; the CPU works without one.
+  `cuda` extra installs; the CPU works without one.
 - A run over the same audio, words and language is remembered, so re-aligning after a tempo change
   only re-snaps the stored spans. A recognized text is not remembered: it lands in the box where
   the corrections are yours.

@@ -48,7 +48,7 @@ inference run.
 | ![Transcription options](docs/transcription.png) | ![Lyrics mapped onto notes](docs/lyrics-mapping.png) |
 
 The **Engine** row picks which one runs. GAME writes to one channel. MuScriptor needs a torch build,
-so it ships in the `pytorch-cpu` and `ort-cuda` extras rather than the base install; its checkpoints
+so it ships in the `cpu` and `cuda` extras rather than the base install; its checkpoints
 are gated and fetched from the Hugging Face endpoint set in **Settings → Network**.
 
 The **Source** section separates the recording before transcribing it, with [pymss](https://pypi.org/project/pymss/):
@@ -63,7 +63,7 @@ For a source checkout, first follow the [source setup prerequisites](docs/develo
 From the cloned repository directory, run:
 
 ```bash
-uv sync --extra ort-cpu
+uv sync --extra cpu
 uv run namioto
 ```
 
