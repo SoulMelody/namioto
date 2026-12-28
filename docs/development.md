@@ -48,26 +48,24 @@ Neither wheels nor frozen builds bundle analysis models. Model publishing uses
 
 ## Alignment weights
 
-The aligner is Qwen3-ForcedAligner-0.6B, a torch model, and it is not published by this project:
+The aligner is the ONNX conversion `subtitleking/qwen3-forced-aligner-0.6b-onnx` of Qwen3-ForcedAligner-0.6B
+(Apache-2.0), run in-process with `onnxruntime` and `tokenizers` (no `torch` or `qwen_asr` package).
 `namioto.analysis.qwen_aligner` fetches the pinned revision from the Hugging Face endpoint in
-Settings → Network (`https://hf-mirror.com` by default) into
-`<data dir>/namioto/models/qwen3-forcedaligner-0.6b`. The bundle it needs is the upstream snapshot
-as published — `config.json`, `model.safetensors`, `preprocessor_config.json`,
-`tokenizer_config.json`, `vocab.json`, `merges.txt` — so there is nothing to convert, unlike GAME.
+Settings → Network into `<data dir>/namioto/models/qwen3-forcedaligner-0.6b-onnx`, including the
+`onnx/` graphs and their external `.onnx_data` weights plus `tokenizer.json`.
 
-Point `--model DIR` or `$NAMIOTO_QWEN_ALIGNER_MODEL` at a local copy to skip the fetch. The
-revision is pinned in `REVISION`, so a checkpoint that moves upstream cannot change results under a
-released version of this program without that constant changing too.
+Point `--model DIR` or `$NAMIOTO_QWEN_ALIGNER_MODEL` at a local copy of that ONNX bundle to skip the fetch.
+The revision is pinned in `CHECKPOINT.revision`, so a checkpoint that moves upstream cannot change
+results under a released version of this program without that constant changing too.
 
 ## Recognition weights
 
-The recognizer behind **Recognize lyrics** is Qwen3-ASR-0.6B, the other model in the same `qwen-asr`
-package, and it is not published here either: `namioto.analysis.qwen_asr` fetches the pinned
-revision through the same endpoint into `<data dir>/namioto/models/qwen3-asr-0.6b`, as the upstream
-snapshot — `config.json`, `generation_config.json`, `model.safetensors`,
-`preprocessor_config.json`, `tokenizer_config.json`, `vocab.json`, `merges.txt`,
-`chat_template.json`. A recognized text is not cached: it lands in the window's box where it is
-corrected before it moves a note.
+The recognizer behind **Recognize lyrics** is chosen with the **Recognition model** dropdown
+(`0.6B` or `1.7B`) and runs on the same `onnxruntime` backend: `namioto.analysis.qwen_asr` fetches
+`subtitleking/qwen3-asr-0.6b-onnx` or `subtitleking/qwen3-asr-1.7b-onnx` (about 0.9 GB / 1.9 GB) through
+the same endpoint into `<data dir>/namioto/models/qwen3-asr-{0.6b,1.7b}-onnx`. The two folders are
+independent, so switching sizes never re-downloads the other one. A recognized text is not cached: it
+lands in the window's box where it is corrected before it moves a note.
 
 ### GitHub Actions and releases
 

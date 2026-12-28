@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Checks for the Qwen recognizer side: the model's directory, and what it answers."""
+"""Checks for the ONNX Qwen recognizer: directories, runtime checks, and prompt/decoding wiring."""
 
 from __future__ import annotations
 
 import pathlib
 
+import numpy as np
 import pytest
 
 from namioto.analysis import qwen_asr
@@ -16,26 +17,18 @@ def isolated_store(tmp_path, monkeypatch):
     return tmp_path
 
 
-class FakeResult:
-    def __init__(self, text: str):
-        self.text = text
-
-
-class FakeModel:
-    """The one call `recognize` makes, recorded so a test can read what it was told."""
-
-    def __init__(self, text: str = " きみのこえ "):
-        self.text = text
-        self.calls: list[dict] = []
-
-    def transcribe(self, **kwargs):
-        self.calls.append(kwargs)
-        return [FakeResult(self.text)]
+def _complete(folder: pathlib.Path, files) -> pathlib.Path:
+    for name in files:
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x")
+    return folder
 
 
 def test_the_model_directory_is_the_data_directory(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
-    assert qwen_asr.model_dir() == tmp_path / "namioto" / "models" / "qwen3-asr-0.6b"
+    assert qwen_asr.model_dir() == tmp_path / "namioto" / "models" / "qwen3-asr-0.6b-onnx"
+    assert qwen_asr.model_dir("1.7B").name == "qwen3-asr-1.7b-onnx"
 
 
 def test_a_directory_missing_a_file_is_refused_by_name(tmp_path) -> None:
@@ -44,85 +37,89 @@ def test_a_directory_missing_a_file_is_refused_by_name(tmp_path) -> None:
     (folder / "config.json").write_text("{}", encoding="utf-8")
 
     with pytest.raises(FileNotFoundError) as error:
-        qwen_asr.resolve_model(folder)
+        qwen_asr.resolve_model(folder, download=False)
 
-    assert "model.safetensors" in str(error.value)
+    assert "onnx/audio_encoder_fp16.onnx" in str(error.value)
+    assert "merges.txt" in str(error.value)
 
 
 def test_a_complete_directory_is_used_as_it_is(tmp_path) -> None:
-    folder = tmp_path / "whole"
-    folder.mkdir()
-    for name in qwen_asr.CHECKPOINT.files:
-        (folder / name).write_bytes(b"x")
-
-    assert qwen_asr.resolve_model(folder) == folder
+    folder = _complete(tmp_path / "whole", qwen_asr.CHECKPOINT.files)
+    assert qwen_asr.resolve_model(folder, download=False) == folder
     assert qwen_asr.is_installed(folder) is True
 
 
 def test_the_model_is_refused_without_its_runtime(monkeypatch) -> None:
-    monkeypatch.setitem(__import__("sys").modules, "qwen_asr", None)
-
+    monkeypatch.setitem(__import__("sys").modules, "onnxruntime", None)
     with pytest.raises(ModuleNotFoundError) as error:
         qwen_asr.load("/models")
-
-    assert "qwen-asr" in str(error.value)
-
-
-def test_the_text_is_trimmed_and_the_language_passed_on() -> None:
-    model = FakeModel()
-
-    assert qwen_asr.recognize(model, pathlib.Path("/tmp/a.wav"), "Japanese") == "きみのこえ"
-    assert model.calls == [{"audio": str(pathlib.Path("/tmp/a.wav")), "language": "Japanese"}]
+    assert "onnxruntime" in str(error.value)
 
 
-def test_an_empty_language_lets_the_model_identify_it() -> None:
-    model = FakeModel()
+def _stub_engine(monkeypatch, raw_outputs: list[str]) -> list[str]:
+    prompts: list[str] = []
+    monkeypatch.setattr(qwen_asr, "load_waveform", lambda path: np.zeros(16000, dtype=np.float32))
+    monkeypatch.setattr(qwen_asr, "split_asr_audio", lambda wav: [wav])
+    monkeypatch.setattr(qwen_asr, "run_encoder", lambda model, wav: (np.zeros((2, 8), dtype=np.float32), 2))
 
-    qwen_asr.recognize(model, "/tmp/a.wav")
+    def encode(model, prompt, mel_frames):
+        prompts.append(prompt)
+        return np.array([[1, 2]], dtype=np.int64)
 
-    assert model.calls == [{"audio": "/tmp/a.wav", "language": None}]
+    monkeypatch.setattr(qwen_asr, "encode_with_audio", encode)
+    monkeypatch.setattr(qwen_asr, "embed_prompt", lambda model, ids, features: np.zeros((1, 2, 8), dtype=np.float32))
+    monkeypatch.setattr(qwen_asr, "greedy_generate", lambda model, emb: [5, 6])
+    monkeypatch.setattr(qwen_asr, "decode_text", lambda model, ids: raw_outputs.pop(0))
+    return prompts
+
+
+def test_forced_language_appends_the_text_tag_suffix(monkeypatch) -> None:
+    prompts = _stub_engine(monkeypatch, ["きみのこえ"])
+    assert qwen_asr.recognize(object(), "/tmp/a.wav", "Japanese") == "きみのこえ"
+    assert prompts[0].endswith("<|im_start|>assistant\nlanguage Japanese<asr_text>")
+
+
+def test_an_empty_language_parses_the_meta_tag(monkeypatch) -> None:
+    prompts = _stub_engine(monkeypatch, ["language Japanese<asr_text>きみのこえ"])
+    assert qwen_asr.recognize(object(), "/tmp/a.wav") == "きみのこえ"
+    assert prompts[0].endswith("<|im_start|>assistant\n")
 
 
 def test_an_unknown_language_is_refused_before_the_run() -> None:
     with pytest.raises(ValueError):
-        qwen_asr.recognize(FakeModel(), "/tmp/a.wav", "Klingon")
+        qwen_asr.recognize(object(), "/tmp/a.wav", "Klingon")
 
 
-def test_the_17b_checkpoint_uses_its_own_folder_and_sharded_weights(tmp_path) -> None:
+def test_the_17b_checkpoint_uses_its_own_onnx_folder_and_sharded_repo(tmp_path) -> None:
     spec = qwen_asr.checkpoint("1.7B")
-    assert spec.repo == "Qwen/Qwen3-ASR-1.7B"
-    assert "model.safetensors" not in spec.files
-    assert "model.safetensors.index.json" in spec.files
-    assert qwen_asr.model_dir("1.7B").name == "qwen3-asr-1.7b"
-
-    folder = tmp_path / "qwen3-asr-1.7b"
-    folder.mkdir()
-    for name in spec.files:
-        (folder / name).write_bytes(b"x")
-    assert qwen_asr.resolve_model(size="1.7B", explicit=folder) == folder
+    assert spec.repo == "subtitleking/qwen3-asr-1.7b-onnx"
+    assert "onnx/decoder_model_merged_q4.onnx_data" in spec.files
+    assert qwen_asr.model_dir("1.7B").name == "qwen3-asr-1.7b-onnx"
+    folder = _complete(tmp_path / "qwen3-asr-1.7b-onnx", spec.files)
+    assert qwen_asr.resolve_model(size="1.7B", explicit=folder, download=False) == folder
     with pytest.raises(ValueError, match="unknown ASR model size"):
         qwen_asr.checkpoint("3B")
 
 
-def test_load_accepts_a_complete_17b_folder_without_single_file_weights(tmp_path, monkeypatch) -> None:
-    import types
+def test_load_opens_the_three_onnx_sessions_via_model_store(tmp_path, monkeypatch) -> None:
+    spec = qwen_asr.CHECKPOINT
+    folder = _complete(tmp_path / "whole", spec.files)
+    (folder / "config.json").write_text("{}", encoding="utf-8")
+    (folder / "generation_config.json").write_text('{"eos_token_id": [151643, 151645]}', encoding="utf-8")
+    opened: list[str] = []
 
-    spec = qwen_asr.checkpoint("1.7B")
-    folder = tmp_path / "qwen3-asr-1.7b"
-    folder.mkdir()
-    for name in spec.files:
-        (folder / name).write_bytes(b"x")
+    monkeypatch.setattr(
+        "tokenizers.Tokenizer.from_file",
+        classmethod(lambda cls, path: object()),
+    )
 
-    seen: list[str] = []
+    from namioto.analysis import model_store
 
-    class Loader:
-        @staticmethod
-        def from_pretrained(path, **kwargs):
-            seen.append(path)
-            return object()
+    def fake_session(path, provider):
+        opened.append(pathlib.Path(path).name)
+        return object()
 
-    monkeypatch.setitem(__import__("sys").modules, "torch", types.SimpleNamespace(bfloat16="bf16", float32="fp32"))
-    monkeypatch.setitem(__import__("sys").modules, "qwen_asr", types.SimpleNamespace(Qwen3ASRModel=Loader))
-
-    qwen_asr.load(folder, device="cpu")
-    assert seen == [str(folder)]
+    monkeypatch.setattr(model_store, "session", fake_session)
+    model = qwen_asr.load(folder, device="cpu")
+    assert opened == ["audio_encoder_fp16.onnx", "embed_tokens_q4.onnx", "decoder_model_merged_q4.onnx"]
+    assert model.eos_ids == (151643, 151645)

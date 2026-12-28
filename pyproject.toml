@@ -16,6 +16,7 @@ dependencies = [
   "scipy>=1.18.1",
   "sounddevice>=0.5.6",
   "supriya-midi>=26.10b4",
+  "tokenizers>=0.22",
 ]
 
 [project.scripts]
@@ -36,16 +37,15 @@ ort-cuda = [
   "torch ; sys_platform != 'darwin'",
   "torchaudio ; sys_platform != 'darwin'",
   "muscriptor==0.4.0 ; sys_platform != 'darwin'",
-  "qwen-asr==0.0.6 ; sys_platform != 'darwin'",
 ]
 ort-webgpu = ["onnxruntime>=1.32.0", "onnxruntime-ep-webgpu"]
 # muscriptor 0.4.0 pins numpy<2 on Intel macOS, which librosa cannot accept, and no current torch
 # wheel is published for that platform either. Apple Silicon keeps the CPU build.
+# Qwen ASR/alignment runs on onnxruntime alone and is not part of these torch extras.
 pytorch-cpu = [
   "torch ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
   "torchaudio ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
   "muscriptor==0.4.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
-  "qwen-asr==0.0.6 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
 ]
 # pymss brings its own catalog downloader and torch, so a sync with this extra and one of the pytorch
 # extras shares the torch build rather than installing a second one; the weights are fetched on the

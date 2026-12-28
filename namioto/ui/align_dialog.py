@@ -88,8 +88,11 @@ def start_recognition(audio: str, parameters: dict):
 
 
 def has_runtime() -> bool:
-    """Whether this environment can run the model at all; the child says so if it cannot."""
-    return importlib.util.find_spec("torch") is not None and importlib.util.find_spec("qwen_asr") is not None
+    """Whether this environment can run the ONNX models at all; the child says so if it cannot."""
+    return (
+        importlib.util.find_spec("onnxruntime") is not None
+        and importlib.util.find_spec("tokenizers") is not None
+    )
 
 
 class AlignDialog(QDialog):

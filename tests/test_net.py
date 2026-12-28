@@ -141,7 +141,8 @@ def test_qwen_install_fetches_missing_files_one_by_one(tmp_path, monkeypatch) ->
     calls = []
 
     def fake_download(url, target, **kwargs):
-        calls.append((url, kwargs.get("fallback_url"), target.name))
+        calls.append((url, kwargs.get("fallback_url"), target.relative_to(tmp_path).as_posix()))
+        target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(b"x")
         return target
 
@@ -153,4 +154,5 @@ def test_qwen_install_fetches_missing_files_one_by_one(tmp_path, monkeypatch) ->
     folder = CHECKPOINT.install()
     assert folder == tmp_path
     assert [name for _, _, name in calls] == list(CHECKPOINT.files[1:])
-    assert all("modelscope.cn" in fb for _, fb, _ in calls)
+    # the third-party subtitleking mirrors are not hosted on ModelScope, so no dead fallback URL
+    assert all(fb is None for _, fb, _ in calls)

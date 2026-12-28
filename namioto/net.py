@@ -116,6 +116,8 @@ def download_file(
             resume = temporary.stat().st_size if temporary.exists() else 0
             try:
                 request = urllib.request.Request(address)
+                # mirrors (hf-mirror in particular) refuse Python-urllib's default agent with 403
+                request.add_header("User-Agent", "namioto")
                 if bearer:
                     request.add_header("Authorization", f"Bearer {bearer}")
                 if resume > 0:

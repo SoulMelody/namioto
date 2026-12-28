@@ -126,7 +126,7 @@ def test_a_missing_runtime_stops_the_run(own_window, monkeypatch, agreed) -> Non
 
     dialog._start()
 
-    assert "qwen-asr" in dialog.log.toPlainText()
+    assert "onnxruntime" in dialog.log.toPlainText()
     assert dialog.run_button.isEnabled()
     dialog.close()
 

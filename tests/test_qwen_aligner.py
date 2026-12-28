@@ -63,7 +63,7 @@ def test_matching_compares_letters_only() -> None:
 
 def test_the_model_directory_is_the_data_directory(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
-    assert qwen_aligner.model_dir() == tmp_path / "namioto" / "models" / "qwen3-forcedaligner-0.6b"
+    assert qwen_aligner.model_dir() == tmp_path / "namioto" / "models" / "qwen3-forcedaligner-0.6b-onnx"
 
 
 def test_a_directory_missing_a_file_is_refused_by_name(tmp_path) -> None:
@@ -81,7 +81,9 @@ def test_a_complete_directory_is_used_as_it_is(tmp_path) -> None:
     folder = tmp_path / "whole"
     folder.mkdir()
     for name in qwen_aligner.FILES:
-        (folder / name).write_bytes(b"x")
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x")
 
     assert qwen_aligner.resolve_model(folder, download=False) == folder
     assert qwen_aligner.is_installed(folder) is True
@@ -96,12 +98,12 @@ def test_a_download_that_cannot_run_says_what_to_install(tmp_path, monkeypatch) 
 
 
 def test_the_model_is_refused_without_its_runtime(monkeypatch) -> None:
-    monkeypatch.setitem(__import__("sys").modules, "qwen_asr", None)
+    monkeypatch.setitem(__import__("sys").modules, "onnxruntime", None)
 
     with pytest.raises(ModuleNotFoundError) as error:
         qwen_aligner.load("/models")
 
-    assert "qwen-asr" in str(error.value)
+    assert "onnxruntime" in str(error.value)
 
 
 def test_an_unknown_language_is_refused_before_the_run(tmp_path) -> None:

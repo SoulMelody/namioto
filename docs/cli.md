@@ -119,7 +119,7 @@ each. `--starts` is optional and only decides where the audio is cut: the model 
 minutes per call, so a longer file is aligned in windows between words, and without starts they are
 spread evenly over the file. A word the model could not place comes back as `null`.
 
-The command needs a torch extra (`pytorch-cpu` or `ort-cuda`), because the aligner is a torch model.
+The command needs an ONNX Runtime extra (`ort-cpu`, `ort-cuda` or `ort-webgpu`), because the aligner runs through ONNX Runtime rather than PyTorch.
 Weights are fetched from the Hugging Face endpoint in Settings → Network on first use, or read from
 `--model DIR` / `$NAMIOTO_QWEN_ALIGNER_MODEL`. See [development](development.md#alignment-weights).
 
@@ -135,8 +135,7 @@ uv sync --extra ort-webgpu
 uv sync --extra separation
 ```
 
-`ort-cuda` also installs torch, MuScriptor and the aligner, so GPU machines get transcription and
-alignment without a second sync. CUDA requires the GPU runtime, CUDA 12 and cuDNN 9. WebGPU uses
+`ort-cuda` also installs torch and MuScriptor (Qwen alignment and ASR run on any of the three ONNX Runtime extras). CUDA requires the GPU runtime, CUDA 12 and cuDNN 9. WebGPU uses
 Vulkan with the CPU runtime and a provider plugin. CPU and CUDA builds conflict: select one, not
 both. The editor's Settings → Devices chooses the backend used by `--device gpu`. If a GPU provider
 cannot be created, ONNX Runtime reports it and continues on CPU.

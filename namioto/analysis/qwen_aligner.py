@@ -1,57 +1,67 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Forced alignment with Qwen3-ForcedAligner: a lyric and a voice in, times out.
+"""Forced alignment with Qwen3-ForcedAligner (ONNX): a lyric and a voice in, times out.
 
 TIFA aligns phonemes, so the languages a host can align are the languages it wrote a G2P for.
-Qwen3-ForcedAligner reads the text itself: the model tokenizes the lyric, hears the audio and
-answers one unit per word or character, so the host owns no phoneme set at all. What is left here
-is two calls and one matching step.
+Qwen3-ForcedAligner reads the text itself: this module runs the ONNX conversion published by
+`subtitleking` (`subtitleking/qwen3-forced-aligner-0.6b-onnx`, Apache-2.0) in-process through
+`onnxruntime`, with no `torch` and no `qwen_asr` package:
 
-    model = load("Qwen/Qwen3-ForcedAligner-0.6B")
+    model = load(checkpoint_dir, device="cpu")
     units = align(model, "vocal.wav", "きみのこえ", "Japanese")
     times = match_units(units, ["き", "み", "の", "こ", "え"])
 
-Its sibling in the same package, Qwen3-ASR (`namioto.analysis.qwen_asr`), reads the words out of the
-audio before anyone has typed them; the aligner here then puts a time on them.
-
-The model is Apache-2.0 and ungated, but it is a torch model: `torch` and `qwen_asr` are reached
-only inside `load` and `align`, which a spawned process calls, so opening the editor never pulls a
-torch build in. Its weights are a separate work fetched on first use from the Hugging Face endpoint
-the network settings name (`namioto.net.hf_endpoint`, the domestic mirror by default).
-
-Two limits are the model's, not this module's: one call hears at most five minutes, and it was
-trained on speech. The caller cuts long audio into windows (`alignment.chunk_seconds`) and runs the
-alignment on a separated vocal when the source is a mix.
+Its sibling (`namioto.analysis.qwen_asr`) hears the words out of the audio; the aligner here puts
+a time on them. One call hears at most five minutes (the model's ceiling); the caller cuts long
+audio into windows and aligns a separated vocal on a mix.
 """
 
 from __future__ import annotations
 
+import os
 import pathlib
 import unicodedata
 from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
-from namioto.analysis.qwen_checkpoint import MISSING, Checkpoint
+import numpy as np
+
+from namioto.analysis.qwen_checkpoint import MISSING as MISSING
+from namioto.analysis.qwen_checkpoint import Checkpoint
+from namioto.analysis.qwen_onnx import (
+    align_prompt,
+    embed_prompt,
+    encode_with_audio,
+    fix_timestamp,
+    load_waveform,
+    open_model,
+    run_encoder,
+)
 
 CHECKPOINT = Checkpoint(
-    repo="Qwen/Qwen3-ForcedAligner-0.6B",
-    # the revision this module was written against; a checkpoint that moved under the old one would
-    # change results without a version of this program changing
-    revision="c7cbfc2048c462b0d63a45797104fc9db3ad62b7",
-    # the files `from_pretrained` reads; the weights are the only large one
+    repo="subtitleking/qwen3-forced-aligner-0.6b-onnx",
+    revision="4a4b9f8353d10e17ea5b19afe8391c390610928b",
     files=(
         "config.json",
-        "model.safetensors",
+        "generation_config.json",
         "preprocessor_config.json",
         "tokenizer_config.json",
+        "tokenizer.json",
         "vocab.json",
         "merges.txt",
+        "chat_template.json",
+        "onnx/audio_encoder_fp16.onnx",
+        "onnx/audio_encoder_fp16.onnx_data",
+        "onnx/embed_tokens_q4.onnx",
+        "onnx/embed_tokens_q4.onnx_data",
+        "onnx/decoder_model_q4.onnx",
+        "onnx/decoder_model_q4.onnx_data",
     ),
-    directory="qwen3-forcedaligner-0.6b",
+    directory="qwen3-forcedaligner-0.6b-onnx",
+    modelscope_fallback=False,
 )
 MODEL = CHECKPOINT.repo
 REVISION = CHECKPOINT.revision
 FILES = CHECKPOINT.files
-# what the model calls each language, in the order the window offers them
 LANGUAGES = (
     "Chinese",
     "Japanese",
@@ -81,7 +91,7 @@ class Unit(NamedTuple):
 
 
 def model_dir() -> pathlib.Path:
-    """Where the weights are filed, whether or not they have been fetched yet."""
+    """Where the ONNX weights are filed, whether or not they have been fetched yet."""
     return CHECKPOINT.model_dir()
 
 
@@ -95,8 +105,9 @@ def resolve_model(
     download: bool = True,
     progress: Callable[[int, int], None] | None = None,
 ) -> pathlib.Path:
-    """The directory to load from: an explicit one, the one here, or a fetch of the pinned revision."""
-    return CHECKPOINT.resolve(explicit, download=download, progress=progress)
+    """The directory to load from: an explicit one, `$NAMIOTO_QWEN_ALIGNER_MODEL`, the data folder, or a fetch."""
+    chosen = explicit or os.environ.get("NAMIOTO_QWEN_ALIGNER_MODEL") or None
+    return CHECKPOINT.resolve(chosen, download=download, progress=progress)
 
 
 def install(progress: Callable[[int, int], None] | None = None) -> pathlib.Path:
@@ -109,26 +120,8 @@ def _whole(directory: pathlib.Path) -> pathlib.Path:
 
 
 def load(directory: str | pathlib.Path, device: str = "cpu"):
-    """The aligner, on the device a run's key names; half precision only where it is a win.
-
-    `device` is the resolved provider key, so anything that is not CUDA stays on the CPU — the
-    WebGPU provider is an ONNX one and has nothing to do with this model.
-    """
-    try:
-        import torch
-        from qwen_asr import Qwen3ForcedAligner
-    except ImportError as error:
-        raise ModuleNotFoundError(MISSING) from error
-
-    target = _whole(pathlib.Path(directory))
-    if device == "webgpu":
-        raise ValueError("Qwen3-ForcedAligner needs CUDA or the CPU; WebGPU is an ONNX Runtime provider")
-    on_gpu = device == "cuda"
-    return Qwen3ForcedAligner.from_pretrained(
-        str(target),
-        dtype=torch.bfloat16 if on_gpu else torch.float32,
-        device_map="cuda" if on_gpu else "cpu",
-    )
+    """Open the three ONNX sessions on `device` (`devices` key such as `cpu`, `cuda`, `webgpu`)."""
+    return open_model(directory, device, CHECKPOINT.files)
 
 
 def align(
@@ -139,21 +132,38 @@ def align(
 ) -> list[Unit]:
     """Every unit the model put a time on, in the order it read them.
 
-    `audio` is a path, which the model resamples itself; `text` is the whole lyric of the window,
-    spaces included, because the model's own tokenizer decides what a unit is. A language the model
-    does not name is refused before the run rather than silently guessed.
+    `audio` is a path or a 16 kHz mono numpy waveform, `text` is the whole lyric of the window,
+    spaces included; a language the model does not name is refused before the run.
     """
     if language not in LANGUAGES:
         raise ValueError(f"unknown language {language!r}, expected one of {', '.join(LANGUAGES)}")
     if not text.strip():
         return []
-    import torch
-
-    with torch.inference_mode():
-        results = model.align(audio=str(audio), text=text, language=language)
-    return [
-        Unit(str(item.text), float(item.start_time), float(item.end_time)) for item in (results[0] if results else ())
-    ]
+    waveform = audio if isinstance(audio, np.ndarray) else load_waveform(audio)
+    features, mel_frames = run_encoder(model, waveform)
+    word_list, prompt = align_prompt(text, language)
+    ids = encode_with_audio(model, prompt, mel_frames)
+    emb = embed_prompt(model, ids, features)
+    length = ids.shape[1]
+    (logits,) = model.decoder.run(
+        None,
+        {
+            "inputs_embeds": np.ascontiguousarray(emb, dtype=np.float32),
+            "attention_mask": np.ones((1, length), dtype=np.int64),
+            "position_ids": np.arange(length, dtype=np.int64)[None],
+        },
+    )
+    timestamp_id = int(model.config.get("timestamp_token_id", 151705))
+    segment_ms = int(model.config.get("timestamp_segment_time", 80))
+    positions = ids[0] == timestamp_id
+    bins = np.asarray(logits)[0][positions].argmax(axis=-1)
+    times = fix_timestamp(bins.astype(np.int64) * segment_ms)
+    units: list[Unit] = []
+    for index, word in enumerate(word_list):
+        start = round(float(times[index * 2]) / 1000.0, 3)
+        end = round(float(times[index * 2 + 1]) / 1000.0, 3)
+        units.append(Unit(word, start, end))
+    return units
 
 
 def normalize(text: str) -> str:

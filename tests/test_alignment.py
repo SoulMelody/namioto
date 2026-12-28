@@ -218,5 +218,5 @@ def test_the_recognition_child_uses_the_chosen_asr_model_size(tmp_path, monkeypa
 
     messages = drain(channel)
     assert sizes == ["1.7B"]
-    assert ("log", "Qwen/Qwen3-ASR-1.7B, auto") in messages
+    assert ("log", f"{qwen_asr.checkpoint('1.7B').repo}, auto") in messages
     assert messages[-1] == ("done", "歌詞")

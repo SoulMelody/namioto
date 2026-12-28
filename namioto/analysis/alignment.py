@@ -2,9 +2,9 @@
 """Lyric alignment as the editor uses it: the run's parameters, their store, and the child entries.
 
 Qt-free on purpose, and free of `namioto.analysis.qwen_aligner` too: importing that would be
-harmless, but the models are reached only in the spawned process, which is also where the weights
-are fetched and `torch` is imported, so a crash cannot touch the GUI and opening the editor never
-loads a model.
+harmless, but the ONNX models are reached only in the spawned process, which is also where the
+weights are fetched and `onnxruntime` opens its sessions, so a crash cannot touch the GUI and
+opening the editor never loads a model.
 
 Two jobs live here because they are the two halves of one window. `align` puts a time on words the
 user already has; `recognize` writes the words themselves, for a lyric nobody has typed yet. Only
@@ -71,7 +71,7 @@ PARAMETERS: tuple[Field, ...] = (
         "choice",
         "0.6B",
         "Recognition model",
-        "Qwen3-ASR size for lyric recognition; 0.6B downloads 1.9 GB, 1.7B downloads 4.7 GB and uses more memory",
+        "Qwen3-ASR size for lyric recognition; ONNX 0.6B downloads 0.9 GB, 1.7B downloads 1.9 GB",
         choices=qwen_asr.SIZES,
         labels=("0.6B", "1.7B"),
     ),
@@ -80,7 +80,7 @@ PARAMETERS: tuple[Field, ...] = (
         "choice",
         "cpu",
         "Device",
-        "Run on the CPU, or on a CUDA GPU; WebGPU is an ONNX provider and cannot run this model",
+        "Run on the CPU, or on the GPU device chosen in Settings (the ONNX models run on CPU or GPU)",
         choices=devices.RUN_CHOICES,
         labels=devices.RUN_LABELS,
     ),

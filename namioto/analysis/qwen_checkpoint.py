@@ -19,7 +19,7 @@ from namioto import net
 from namioto.utils import data_dir
 
 # both models come from the same package, so one sentence names what to install for either
-MISSING = "qwen-asr is not installed; run `pip install namioto[pytorch-cpu]` (or namioto[ort-cuda])"
+MISSING = "onnxruntime is not installed; run `pip install namioto[ort-cpu]` (or namioto[ort-cuda])"
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,7 @@ class Checkpoint:
     revision: str
     files: tuple[str, ...]
     directory: str
+    modelscope_fallback: bool = True  # False for community repos ModelScope does not mirror
 
     @property
     def label(self) -> str:
@@ -89,7 +90,11 @@ class Checkpoint:
                 net.download_file(
                     net.hf_url(self.repo, self.revision, name),
                     destination,
-                    fallback_url=f"https://www.modelscope.cn/models/{self.repo}/resolve/master/{name}",
+                    fallback_url=(
+                        f"https://www.modelscope.cn/models/{self.repo}/resolve/master/{name}"
+                        if self.modelscope_fallback
+                        else None
+                    ),
                     token=token,
                     label=name,
                     open_url=open_url,
