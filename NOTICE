@@ -96,24 +96,30 @@ Third-party code and assets
 - Consequence: parts produced with those checkpoints are non-commercial. Accepting the license on
   each model page is a prerequisite for the download.
 
-### Qwen3-ForcedAligner / Qwen3-ASR (lyric alignment and recognition, ONNX conversions)
-- Source models: Alibaba Qwen, https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B and
-  https://huggingface.co/Qwen/Qwen3-ASR-0.6B / Qwen3-ASR-1.7B
-- ONNX conversions: subtitleking, https://huggingface.co/subtitleking/qwen3-forced-aligner-0.6b-onnx
-  and https://huggingface.co/subtitleking/qwen3-asr-0.6b-onnx / qwen3-asr-1.7b-onnx
+### Qwen3-ASR (lyric recognition, ONNX conversion)
+- Source model: Alibaba Qwen, https://huggingface.co/Qwen/Qwen3-ASR-0.6B and Qwen3-ASR-1.7B
+- ONNX conversion: subtitleking, https://huggingface.co/subtitleking/qwen3-asr-0.6b-onnx and
+  https://huggingface.co/subtitleking/qwen3-asr-1.7b-onnx
 - License: Apache-2.0 (both Qwen's checkpoints and the ONNX conversions). Preprocessing and
   post-processing rules in `namioto/analysis/qwen_onnx.py` follow Qwen's Apache-2.0 `qwen_asr`
   inference code, reimplemented on `onnxruntime` and `tokenizers` (Apache-2.0).
-- Used for: hearing a lyric from audio (Qwen3-ASR) and putting a time on each sung word or character
-  (Qwen3-ForcedAligner). Neither the `qwen_asr` PyPI package nor `torch` is needed for these two jobs,
-  so none of the PyPI package's `gradio`/`flask` dependencies are installed; `torch` remains only in
-  the MuScriptor extras and the `separation` extra.
+- Used only for hearing a lyric from audio before it is corrected and mapped onto notes. Neither
+  the `qwen_asr` PyPI package nor `torch` is needed, so none of its `gradio`/`flask` dependencies are
+  installed; `torch` remains only in the MuScriptor extras and the `separation` extra.
 - The weights are not redistributed here: the pinned revisions are fetched on first use from the
   Hugging Face endpoint in Settings → Network into
-  `platformdirs.user_data_dir("namioto")/models/qwen3-forcedaligner-0.6b-onnx` and
-  `.../models/qwen3-asr-{0.6b,1.7b}-onnx`.
-- The source model cards mark their audio type as speech. This program aligns a separated vocal stem
-  on a mix and treats the result as a starting point.
+  `platformdirs.user_data_dir("namioto")/models/qwen3-asr-{0.6b,1.7b}-onnx`.
+
+### OmniaSR CTC-300M forced aligner
+- Upstream: Meta Omnilingual ASR `omniASR_CTC_300M_v2`, converted to `Wav2Vec2ForCTC` and ONNX by SajayR /
+  Cis Labs, https://huggingface.co/SajayR/omniasr-ctc-300m-forced-aligner
+- License: Apache-2.0 (both weights and conversion). Text normalization and the NumPy CTC Viterbi
+  recursion in `namioto/analysis/omniasr_aligner.py` follow Cis Labs' Apache-2.0 `scripts/aligner.py`
+  (`https://github.com/Cis-Labs-Hub/forced-aligner`), with anchor-to-anchor word intervals.
+- Used to find when each lyric syllable is sung; its times map words onto existing transcribed notes
+  without moving those notes. The fp32 ONNX weights (`onnx/model.onnx`, about 1.3 GB) are not
+  redistributed and are fetched on first use into
+  `platformdirs.user_data_dir("namioto")/models/omniasr-ctc-300m-onnx`.
 
 ### pymss (source separation)
 - Upstream: https://github.com/pymss-project/pymss, published on PyPI as `pymss`

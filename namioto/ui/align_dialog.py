@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from namioto import lyrics as words
-from namioto.analysis import alignment, qwen_aligner, qwen_asr, separation
+from namioto.analysis import alignment, omniasr_aligner, qwen_asr, separation
 from namioto.i18n import tr
 from namioto.params import Field
 from namioto.ui.form import add_row, field_editor
@@ -89,10 +89,7 @@ def start_recognition(audio: str, parameters: dict):
 
 def has_runtime() -> bool:
     """Whether this environment can run the ONNX models at all; the child says so if it cannot."""
-    return (
-        importlib.util.find_spec("onnxruntime") is not None
-        and importlib.util.find_spec("tokenizers") is not None
-    )
+    return importlib.util.find_spec("onnxruntime") is not None and importlib.util.find_spec("tokenizers") is not None
 
 
 class AlignDialog(QDialog):
@@ -359,7 +356,7 @@ class AlignDialog(QDialog):
         """The last stage: align `_input`, which a separation may have just named."""
         self._stage = ALIGNMENT
         if not has_runtime():
-            self._fail(tr(qwen_aligner.MISSING))
+            self._fail(tr(omniasr_aligner.MISSING))
             return
         cached = alignment.find_run(self._input, self.words, self._parameters)
         if cached is not None and cached:

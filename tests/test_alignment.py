@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import soundfile
 
-from namioto.analysis import alignment, qwen_aligner, qwen_asr
+from namioto.analysis import alignment, omniasr_aligner, qwen_asr
 
 AUDIO = "/tmp/song.wav"
 
@@ -44,48 +44,46 @@ def test_every_parameter_is_a_usable_field() -> None:
 
 def test_the_languages_are_the_ones_the_model_names() -> None:
     offered = next(item for item in alignment.PARAMETERS if item.name == "language")
-    assert offered.choices == qwen_aligner.LANGUAGES
+    assert offered.choices == omniasr_aligner.LANGUAGES
 
 
 def test_a_bad_parameter_falls_back_to_its_default() -> None:
-    values = alignment.coerce_parameters({"language": "Klingon", "quantize": 3, "chunk_seconds": 9999})
+    values = alignment.coerce_parameters({"language": "Klingon", "quantize": 3})
     assert values["language"] == "Japanese"
     assert values["quantize"] == 0
-    assert values["chunk_seconds"] == 280
     assert alignment.coerce_parameters("nonsense") == alignment.default_parameters()
 
 
 def test_the_parameters_round_trip() -> None:
     values = alignment.default_parameters()
-    values.update(language="Chinese", device="gpu", chunk_seconds=120, quantize=4)
+    values.update(language="Chinese", device="gpu", quantize=4)
     alignment.save_parameters(values)
 
     loaded = alignment.load_parameters()
     assert loaded["language"] == "Chinese"
     assert loaded["device"] == "gpu"
-    assert loaded["chunk_seconds"] == 120
     assert loaded["quantize"] == 4
 
 
-def test_a_window_never_exceeds_the_models_ceiling() -> None:
-    words = ["a", "b", "c", "d"]
-    starts = [0.0, 10.0, 100.0, 260.0]
-    cuts = alignment.windows(words, starts, 240)
+def test_alignment_aligns_the_whole_file_without_cutting_by_guessed_starts(tmp_path, monkeypatch) -> None:
+    audio = tmp_path / "song.wav"
+    soundfile.write(audio, np.zeros(16000 * 4, dtype=np.float32), 16000)
+    monkeypatch.setattr(omniasr_aligner, "resolve_model", lambda *args, **kwargs: tmp_path)
+    monkeypatch.setattr(omniasr_aligner, "load", lambda folder, device="cpu": object())
+    calls: list[tuple[str, str]] = []
 
-    assert [(first, last) for first, last, _start, _end in cuts] == [(0, 3), (3, 4)]
-    for _first, _last, start, end in cuts:
-        assert end - start <= 240
+    def fake_align(model, path, text, language):
+        calls.append((str(path), text))
+        return [omniasr_aligner.Unit(char, index, index + 0.5) for index, char in enumerate(text.split())]
 
+    monkeypatch.setattr(omniasr_aligner, "align", fake_align)
+    channel: queue.Queue = queue.Queue()
+    # all-zero guessed starts used to put the whole song into one short audio slice and drop the tail
+    alignment.align(str(audio), ["き", "み", "の"], [0.0, 0.0, 0.0], {}, channel)
 
-def test_a_word_is_never_split_across_windows() -> None:
-    cuts = alignment.windows(["a", "b", "c"], [0.0, 30.0, 60.0], 45)
-    covered = [index for first, last, _start, _end in cuts for index in range(first, last)]
-    assert covered == [0, 1, 2]
-
-
-def test_the_windows_need_one_start_per_word() -> None:
-    with pytest.raises(ValueError):
-        alignment.windows(["a", "b"], [0.0], 240)
+    messages = drain(channel)
+    assert calls == [(str(audio), "き み の")]  # the original full file, in one pass
+    assert messages[-1] == ("done", [(0.0, 0.5), (1.0, 1.5), (2.0, 2.5)])
 
 
 def test_the_run_key_follows_the_words_and_leaves_quantize_out() -> None:
@@ -132,13 +130,13 @@ def test_snapping_refuses_a_span_the_grid_would_flip() -> None:
 def test_the_child_reports_the_spans_it_found(tmp_path, monkeypatch) -> None:
     audio = tmp_path / "song.wav"
     soundfile.write(audio, np.zeros(16000, dtype=np.float32), 16000)
-    monkeypatch.setattr(qwen_aligner, "resolve_model", lambda *args, **kwargs: tmp_path)
-    monkeypatch.setattr(qwen_aligner, "load", lambda folder, device="cpu": object())
+    monkeypatch.setattr(omniasr_aligner, "resolve_model", lambda *args, **kwargs: tmp_path)
+    monkeypatch.setattr(omniasr_aligner, "load", lambda folder, device="cpu": object())
 
     def fake_align(model, part, text, language):
-        return [qwen_aligner.Unit(char, index * 0.5, index * 0.5 + 0.5) for index, char in enumerate(text.split())]
+        return [omniasr_aligner.Unit(char, index * 0.5, index * 0.5 + 0.5) for index, char in enumerate(text.split())]
 
-    monkeypatch.setattr(qwen_aligner, "align", fake_align)
+    monkeypatch.setattr(omniasr_aligner, "align", fake_align)
     channel: queue.Queue = queue.Queue()
 
     alignment.align(str(audio), ["き", "み"], [0.0, 0.5], {}, channel)
@@ -151,18 +149,18 @@ def test_the_child_reports_the_spans_it_found(tmp_path, monkeypatch) -> None:
 def test_the_child_reports_a_missing_runtime(tmp_path, monkeypatch) -> None:
     audio = tmp_path / "song.wav"
     soundfile.write(audio, np.zeros(16000, dtype=np.float32), 16000)
-    monkeypatch.setattr(qwen_aligner, "resolve_model", lambda *args, **kwargs: tmp_path)
+    monkeypatch.setattr(omniasr_aligner, "resolve_model", lambda *args, **kwargs: tmp_path)
 
     def missing(folder, device="cpu"):
-        raise ModuleNotFoundError(qwen_aligner.MISSING)
+        raise ModuleNotFoundError(omniasr_aligner.MISSING)
 
-    monkeypatch.setattr(qwen_aligner, "load", missing)
+    monkeypatch.setattr(omniasr_aligner, "load", missing)
     channel: queue.Queue = queue.Queue()
 
     alignment.align(str(audio), ["き"], [0.0], {}, channel)
 
     messages = drain(channel)
-    assert ("log", qwen_aligner.MISSING) in messages
+    assert ("log", omniasr_aligner.MISSING) in messages
     assert messages[-1][0] == "error"
 
 
@@ -207,9 +205,7 @@ def test_the_recognition_child_uses_the_chosen_asr_model_size(tmp_path, monkeypa
     audio = tmp_path / "song.wav"
     soundfile.write(audio, np.zeros(16000, dtype=np.float32), 16000)
     sizes: list[str] = []
-    monkeypatch.setattr(
-        qwen_asr, "resolve_model", lambda *args, size="0.6B", **kwargs: sizes.append(size) or tmp_path
-    )
+    monkeypatch.setattr(qwen_asr, "resolve_model", lambda *args, size="0.6B", **kwargs: sizes.append(size) or tmp_path)
     monkeypatch.setattr(qwen_asr, "load", lambda folder, device="cpu": object())
     monkeypatch.setattr(qwen_asr, "recognize", lambda model, path, language="": "歌詞")
     channel: queue.Queue = queue.Queue()

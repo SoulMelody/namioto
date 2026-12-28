@@ -48,15 +48,15 @@ Neither wheels nor frozen builds bundle analysis models. Model publishing uses
 
 ## Alignment weights
 
-The aligner is the ONNX conversion `subtitleking/qwen3-forced-aligner-0.6b-onnx` of Qwen3-ForcedAligner-0.6B
-(Apache-2.0), run in-process with `onnxruntime` and `tokenizers` (no `torch` or `qwen_asr` package).
-`namioto.analysis.qwen_aligner` fetches the pinned revision from the Hugging Face endpoint in
-Settings → Network into `<data dir>/namioto/models/qwen3-forcedaligner-0.6b-onnx`, including the
-`onnx/` graphs and their external `.onnx_data` weights plus `tokenizer.json`.
+The aligner is **OmniaSR CTC 300M** (`SajayR/omniasr-ctc-300m-forced-aligner`, Apache-2.0, Meta Omnilingual
+ASR weights): a single 1.3 GB fp32 ONNX graph `onnx/model.onnx` run in-process with `onnxruntime` and a
+pure NumPy CTC Viterbi trellis (no `torch`, `ctc-forced-aligner` or `tokenizers` needed for alignment).
+`namioto.analysis.omniasr_aligner` fetches the pinned revision from the Hugging Face endpoint in
+Settings → Network into `<data dir>/namioto/models/omniasr-ctc-300m-onnx`. Point `--model DIR` at a
+local copy to skip the fetch. The revision is pinned in `CHECKPOINT.revision`.
 
-Point `--model DIR` or `$NAMIOTO_QWEN_ALIGNER_MODEL` at a local copy of that ONNX bundle to skip the fetch.
-The revision is pinned in `CHECKPOINT.revision`, so a checkpoint that moves upstream cannot change
-results under a released version of this program without that constant changing too.
+Aligned word times are matched monotonically (maximum overlap) onto the existing transcribed notes'
+`lyric` attributes; notes' starts, durations and pitches are never changed by alignment.
 
 ## Recognition weights
 
@@ -65,7 +65,7 @@ The recognizer behind **Recognize lyrics** is chosen with the **Recognition mode
 `subtitleking/qwen3-asr-0.6b-onnx` or `subtitleking/qwen3-asr-1.7b-onnx` (about 0.9 GB / 1.9 GB) through
 the same endpoint into `<data dir>/namioto/models/qwen3-asr-{0.6b,1.7b}-onnx`. The two folders are
 independent, so switching sizes never re-downloads the other one. A recognized text is not cached: it
-lands in the window's box where it is corrected before it moves a note.
+lands in the window's box where it is corrected before it is mapped onto notes.
 
 ### GitHub Actions and releases
 

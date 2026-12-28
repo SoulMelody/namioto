@@ -72,7 +72,6 @@ from namioto.analysis.spectrum import CHANNEL_MODES, NoteSpectrum
 from namioto.channels import Channel, free_channel
 from namioto.channels import audible as audible_channels
 from namioto.channels import set_field as channel_set_field
-from namioto.document import MIN_DURATION
 from namioto.markers import MarkerList
 from namioto.meter_map import MeterMap, MeterPoint
 from namioto.mtc import Rate
@@ -1384,7 +1383,7 @@ class MainWindow(QMainWindow):
                 self._adopt_transcription(dialog.notes())
 
     def _open_align(self) -> None:
-        """Put a time on every note of the channel from the word it sings, typing the words or hearing them."""
+        """Map the words on the box onto the channel's notes by their aligned times, without moving notes."""
         if self.view.gesture_active:
             return
         if self.audio_path is None:
@@ -1410,46 +1409,34 @@ class MainWindow(QMainWindow):
                 (item.note for item in self.view.notes() if item.note.channel == self.view.active_channel),
                 key=lambda note: (note.start, note.id),
             )
-            self._adopt_lyrics(target_notes, dialog.lyrics_text())
-            spans = dialog.spans()
-            paired = [spans[index] if index < len(spans) else None for index in range(len(target_notes))]
-            self._adopt_alignment(target_notes, paired)
+            self._apply_aligned_lyrics(target_notes, dialog.lyrics_text(), dialog.spans())
 
-    def _adopt_alignment(self, notes, spans) -> None:
-        """Lay the aligned spans onto the notes without overlaps, as one undo step.
+    def _apply_aligned_lyrics(self, notes, text: str, spans) -> None:
+        """Put the timed lyric words on the notes they overlap, leaving note times and pitches alone.
 
-        Snapping moves an onset without its end, and an unplaced note keeps its old span; laying
-        the channel out in time order keeps a placed note from overlapping the one after it, and
-        keeps `MIN_DURATION` from pushing one back over its neighbour.
+        Transcribed notes already sit where their pitch sounds; moving them onto word spans would
+        detach pitch from the waveform. `words.map_words_to_notes` instead pairs words and notes
+        monotonically by overlap, so pitch order never permutes and notes in pauses are skipped.
         """
-        proposed = []
-        for index, (note, span) in enumerate(zip(notes, spans, strict=True)):
-            if span is None:
-                start, end = note.start, note.end
-            else:
-                start, end = self.view.to_beats(span[0]), self.view.to_beats(span[1])
-            proposed.append((max(0.0, start), max(0.0, end), index, note))
-        aligned = sum(1 for span in spans if span is not None)
-        if not aligned:
-            self.statusBar().showMessage(i18n.tr("The aligner put a time on no note"))
-            return
-        placed = []
-        cursor = 0.0
-        for start, end, _index, note in sorted(proposed, key=lambda item: (item[0], item[2])):
-            start = max(start, cursor)
-            end = max(end, start + MIN_DURATION)
-            placed.append((note, start, end - start))
-            cursor = end
-        self.view.begin_gesture(i18n.tr("Align lyrics"))
-        try:
-            for note, start, duration in placed:
-                note.set_range(start, note.pitch)
-                note.set_duration(duration)
-        finally:
-            self.view.commit_gesture()
-        self.view.sync_notes()
-        self._mark_dirty()
-        self.statusBar().showMessage(i18n.tr("Aligned {notes} notes", notes=aligned))
+        tokens = words.split(text)
+        timed_words = []
+        for index, token in enumerate(tokens[: len(spans)]):
+            span = spans[index]
+            if span is not None and any(ch.isalnum() for ch in token):
+                timed_words.append((token, self.view.to_beats(span[0]), self.view.to_beats(span[1])))
+        assignment = words.map_words_to_notes([(note.start, note.end) for note in notes], timed_words)
+        values = [assignment.get(index, "") for index in range(len(notes))]
+        message = i18n.tr("Mapped {count} words onto notes without moving their timing", count=len(assignment))
+        if not all(note.lyric == value for note, value in zip(notes, values, strict=True)):
+            self.view.begin_gesture(i18n.tr("Align lyrics"))
+            try:
+                for note, value in zip(notes, values, strict=True):
+                    note.lyric = value
+            finally:
+                self.view.commit_gesture()
+            self.view.sync_notes()
+            self._mark_dirty()
+        self.statusBar().showMessage(message)
 
     def _adopt_transcription(self, notes) -> None:
         """Replace channel 0's notes with the transcription."""

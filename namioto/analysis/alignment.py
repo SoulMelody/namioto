@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Lyric alignment as the editor uses it: the run's parameters, their store, and the child entries.
 
-Qt-free on purpose, and free of `namioto.analysis.qwen_aligner` too: importing that would be
-harmless, but the ONNX models are reached only in the spawned process, which is also where the
-weights are fetched and `onnxruntime` opens its sessions, so a crash cannot touch the GUI and
+Qt-free on purpose, and free of `namioto.analysis.omniasr_aligner` too: importing that would be
+harmless, but the ONNX model is reached only in the spawned process, which is also where the
+weights are fetched and `onnxruntime` opens its session, so a crash cannot touch the GUI and
 opening the editor never loads a model.
 
 Two jobs live here because they are the two halves of one window. `align` puts a time on words the
@@ -17,8 +17,8 @@ file itself otherwise - together with the words on the notes and the parameters 
 model hears. The grid is not one of them: the quantize choice and the tempo are applied where the
 spans are used, so changing either re-snaps a stored run instead of aligning again.
 
-The model hears five minutes per call, so a longer file is cut into windows between words and the
-windows are aligned in order; the spans of one window never start before the one before it ended.
+CTC alignment runs once over the whole file (the emission pass windows internally at a flat memory
+cost), so words are never lost to audio windows cut at guessed note-start times.
 """
 
 from __future__ import annotations
@@ -28,25 +28,21 @@ import hashlib
 import json
 import pathlib
 import sys
-import tempfile
 import time
 import traceback
 from collections.abc import Sequence
 from typing import Any
 
 from namioto import params
-from namioto.analysis import devices, qwen_aligner, qwen_asr
+from namioto.analysis import devices, omniasr_aligner, qwen_asr
 from namioto.params import Field
 from namioto.utils import config_dir, data_dir, file_stamp, resolved, write_json
 
-LANGUAGE_CODES = qwen_aligner.LANGUAGES
+LANGUAGE_CODES = omniasr_aligner.LANGUAGES
 # the recognizer knows more languages than the aligner, and empty is "identify it yourself"
 ASR_LANGUAGE_CODES = ("", *qwen_asr.LANGUAGES)
 PARAMETER_FILE = "alignment.json"
 STORE_VERSION = 1
-# how much audio either side of a window is handed to the model, so a word on the seam is heard
-# whole by both windows it sits between
-WINDOW_PAD = 0.5
 
 PARAMETERS: tuple[Field, ...] = (
     Field(
@@ -85,16 +81,6 @@ PARAMETERS: tuple[Field, ...] = (
         labels=devices.RUN_LABELS,
     ),
     Field(
-        "chunk_seconds",
-        "int",
-        240,
-        "Window (s)",
-        "Audio handed to the model at once; its own limit is 5 minutes",
-        low=30,
-        high=280,
-        step=10,
-    ),
-    Field(
         "quantize",
         "choice",
         0,
@@ -108,7 +94,7 @@ PARAMETERS: tuple[Field, ...] = (
         "text",
         "",
         "Weights",
-        "A directory holding the checkpoint; empty uses $NAMIOTO_QWEN_ALIGNER_MODEL, then the data directory",
+        "A directory holding the OmniaSR CTC ONNX checkpoint; empty uses the downloaded copy in the data directory",
     ),
 )
 
@@ -154,7 +140,7 @@ def run_key(path: Any, words: Sequence[str], parameters: Any) -> str:
     identity = {
         "audio": list(file_stamp(path)),
         "words": list(words),
-        "model": qwen_aligner.REVISION,
+        "model": omniasr_aligner.REVISION,
         "parameters": {
             item.name: values[item.name]
             for item in PARAMETERS
@@ -234,96 +220,54 @@ def snap_onsets(spans, tempo: float, cells: int, phase: float = 0.0):
     return out
 
 
-def windows(words: Sequence[str], starts: Sequence[float], chunk_seconds: float) -> list[tuple[int, int, float, float]]:
-    """Cut the words into the windows the model is handed: `(first, last, audio_start, audio_end)`.
-
-    A window is a run of words whose first starts within `chunk_seconds` of the window's start, so a
-    word is never split across two calls, and the audio it covers never exceeds `chunk_seconds`
-    either: the model's own ceiling is five minutes per call. The caller clamps the ranges to the
-    file's length and pads them, so a word on a seam is heard whole by both windows.
-    """
-    if not words:
-        return []
-    ordered = [float(start) for start in starts]
-    if len(ordered) != len(words):
-        raise ValueError(f"{len(words)} words need {len(words)} starts, got {len(ordered)}")
-    found: list[tuple[int, int, float, float]] = []
-    first = 0
-    for index, start in enumerate(ordered):
-        if index and start - ordered[first] >= chunk_seconds:
-            found.append((first, index, ordered[first], min(ordered[first] + chunk_seconds, start)))
-            first = index
-    found.append((first, len(words), ordered[first], ordered[first] + chunk_seconds))
-    return found
-
-
 def align(path: str, words: Sequence[str], starts: Sequence[float], parameters: dict, queue) -> None:
     """Align one audio file's words, reporting through `queue`: a spawned process's whole job.
 
-    The messages are `("log", text)`, `("progress", stage, done, total)`, `("done", spans)` and
-    `("error", traceback)`. `spans` is one `(start, end)` or `None` per word, in the order given, so
-    the caller can tell a word the model heard somewhere from one it could not place at all.
+    The CTC model runs one global alignment over the whole file (its emission pass windows internally
+    at a flat memory cost), so `starts` is accepted for the dialog's job interface and not used to cut
+    audio slices — cutting by guessed note starts stranded lyric words past the last guessed start.
     """
     values = coerce_parameters(parameters)
     try:
         try:
-            queue.put(("log", f"Qwen3-ForcedAligner, {values['language']}"))
-            folder = qwen_aligner.resolve_model(
+            queue.put(("log", f"OmniaSR CTC-300M (ONNX), {values['language']}"))
+            folder = omniasr_aligner.resolve_model(
                 values["model_dir"] or None,
                 progress=lambda done, total: queue.put(("progress", "weights", done, total)),
             )
             queue.put(("log", f"weights at {folder}"))
-            model = qwen_aligner.load(folder, device=devices.resolve(values["device"]))
-            found = _align_windows(model, path, words, starts, values, queue)
+            model = omniasr_aligner.load(folder, device=devices.resolve(values["device"]))
+            found = _align_song(model, path, words, values["language"], queue)
             placed = sum(1 for span in found if span is not None)
             queue.put(("log", f"{placed} of {len(words)} words placed"))
             queue.put(("done", found))
         except ModuleNotFoundError:
             # the traceback alone would not say what to do, so the window gets the sentence first
-            queue.put(("log", qwen_aligner.MISSING))
+            queue.put(("log", omniasr_aligner.MISSING))
             raise
     except Exception:  # the child must report a crash rather than take the queue down with it
         queue.put(("error", traceback.format_exc()))
 
 
-def _align_windows(model, path: str, words, starts, values, queue) -> list[tuple[float, float] | None]:
-    """The whole file as one list of spans: each window aligned, then put in the order given."""
-    import librosa
-    import soundfile
-
-    waveform, rate = librosa.load(path, sr=None, mono=True)
-    if waveform.size == 0:
+def _align_song(model, path: str, words, language: str, queue) -> list[tuple[float, float] | None]:
+    """One global CTC alignment over `words` against the whole file, mapped back per input word."""
+    if not words:
+        return []
+    queue.put(("progress", "chunks", 0, 1))
+    try:
+        units = omniasr_aligner.align(model, path, " ".join(words), language)
+    except ValueError as error:
+        queue.put(("log", str(error)))
+        queue.put(("progress", "chunks", 1, 1))
         return [None] * len(words)
-    duration = float(waveform.size) / float(rate)
-    cuts = windows(words, starts, values["chunk_seconds"])
-    spans: list[tuple[float, float] | None] = [None] * len(words)
-    previous_end = 0.0
-    with tempfile.TemporaryDirectory(prefix="namioto-align-") as staging:
-        for index, (first, last, begin, end) in enumerate(cuts):
-            end = min(duration, end)
-            low = max(0.0, begin - WINDOW_PAD)
-            high = min(duration, end + WINDOW_PAD)
-            if high <= low:  # a window past the end of the audio has nothing to hear
-                queue.put(("progress", "chunks", index + 1, len(cuts)))
-                continue
-            part = pathlib.Path(staging) / f"part{index:03d}.wav"
-            soundfile.write(part, waveform[int(low * rate) : int(high * rate)], rate)
-            try:
-                units = qwen_aligner.align(model, part, " ".join(words[first:last]), values["language"])
-            finally:
-                part.unlink(missing_ok=True)
-            units = [unit._replace(start=unit.start + low, end=unit.end + low) for unit in units]
-            for offset, span in enumerate(qwen_aligner.match_units(units, words[first:last])):
-                if span is None:
-                    continue
-                start, stop = span
-                start = max(start, previous_end)
-                if stop <= start:
-                    continue
-                spans[first + offset] = (start, stop)
-                previous_end = stop
-            queue.put(("progress", "chunks", index + 1, len(cuts)))
-    return spans
+    queue.put(("progress", "chunks", 1, 1))
+    found: list[tuple[float, float] | None] = []
+    for span in omniasr_aligner.match_units(units, words):
+        if span is None or span[1] <= span[0]:
+            found.append(None)
+        else:
+            found.append(span)
+    return found
 
 
 def recognize(path: str, parameters: dict, channel) -> None:
@@ -354,7 +298,7 @@ def recognize(path: str, parameters: dict, channel) -> None:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="namioto-cli align",
-        description="Put a time on every word of a lyric with Qwen3-ForcedAligner.",
+        description="Put a time on every word of a lyric with OmniaSR CTC-300M (ONNX).",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("audio", help="audio file to align against; a separated vocal works best")
@@ -363,14 +307,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         required=True,
         help="the words to place, one per note, separated by spaces (quote the whole list)",
     )
-    parser.add_argument(
-        "--starts",
-        help="comma-separated start of each word in seconds, used only to cut the windows; "
-        "empty spreads them evenly over the file",
-    )
     parser.add_argument("--language", choices=LANGUAGE_CODES, default="Japanese", help="language of the lyric")
     parser.add_argument("--device", choices=devices.RUN_CHOICES, default="cpu", help="where the model runs")
-    parser.add_argument("--chunk-seconds", type=int, default=240, help="audio handed to the model at once")
     parser.add_argument("--model", type=pathlib.Path, help="directory holding the checkpoint")
     parser.add_argument("--json", action="store_true", help="print the spans as JSON")
     return parser.parse_args(argv)
@@ -391,25 +329,16 @@ def main(argv: list[str] | None = None) -> int:
         {
             "language": args.language,
             "device": args.device,
-            "chunk_seconds": args.chunk_seconds,
             "model_dir": str(args.model) if args.model else "",
         }
     )
     try:
-        folder = qwen_aligner.resolve_model(args.model, progress=report_download)
+        folder = omniasr_aligner.resolve_model(args.model, progress=report_download)
     except (OSError, ValueError) as error:
         print(f"No weights to use: {error}", file=sys.stderr)
         return 2
-    model = qwen_aligner.load(folder, device=devices.resolve(parameters["device"]))
-    starts = _starts(args.starts, words, args.audio)
-    found = _align_windows(
-        model,
-        args.audio,
-        words,
-        starts,
-        parameters,
-        _SilentQueue(),
-    )
+    model = omniasr_aligner.load(folder, device=devices.resolve(parameters["device"]))
+    found = _align_song(model, args.audio, words, parameters["language"], _SilentQueue())
     if args.json:
         payload = {
             "words": words,
@@ -430,20 +359,6 @@ class _SilentQueue:
 
     def put(self, _message) -> None:
         return None
-
-
-def _starts(value: str | None, words: Sequence[str], audio: str) -> list[float]:
-    """The coarse cut points: the ones given, or an even spread over the file."""
-    if value:
-        found = [float(item) for item in value.split(",") if item.strip()]
-        if len(found) != len(words):
-            raise ValueError(f"{len(words)} words need {len(words)} starts, got {len(found)}")
-        return found
-    import librosa
-
-    duration = float(librosa.get_duration(path=audio))
-    step = duration / max(1, len(words))
-    return [index * step for index in range(len(words))]
 
 
 if __name__ == "__main__":

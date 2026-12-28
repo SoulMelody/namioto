@@ -4,8 +4,7 @@
 The graphs come from `subtitleking/qwen3-asr-*-onnx` and
 `subtitleking/qwen3-forced-aligner-0.6b-onnx` (Apache-2.0, converted from Qwen's checkpoints):
 an fp16-weight audio encoder taking fp32 log-mel, a 4-bit `embed_tokens` lookup, and a 4-bit
-decoder (`decoder_model_merged_q4` with a KV cache for ASR, single-pass `decoder_model_q4` with
-5,000 time-bin logits for alignment). Preprocessing and prompt/post-processing rules follow
+decoder (`decoder_model_merged_q4` with a KV cache for ASR). Preprocessing and prompt/post-processing rules follow
 Qwen's Apache-2.0 `qwen_asr` package so results stay comparable to the PyTorch checkpoints,
 without importing `torch` or `qwen_asr`.
 """
@@ -14,7 +13,6 @@ from __future__ import annotations
 
 import json
 import pathlib
-import unicodedata
 from dataclasses import dataclass
 
 import numpy as np
@@ -29,7 +27,6 @@ N_MELS = 128
 AUDIO_TOKEN = "<|audio_pad|>"
 AUDIO_START = "<|audio_start|>"
 AUDIO_END = "<|audio_end|>"
-TIMESTAMP_TOKEN = "<timestamp>"
 AUDIO_PAD_ID = 151676
 DEFAULT_EOS_IDS = (151643, 151645)
 MAX_NEW_TOKENS = 512
@@ -57,9 +54,12 @@ def log_mel(waveform: np.ndarray) -> np.ndarray:
     """`[1, 128, frames]` fp32 Whisper log-mel matching `WhisperFeatureExtractor` (3.7e-6 tolerance)."""
     import librosa
 
-    spec = np.abs(
-        librosa.stft(waveform, n_fft=N_FFT, hop_length=HOP_LENGTH, window="hann", center=True, pad_mode="reflect")
-    ) ** 2
+    spec = (
+        np.abs(
+            librosa.stft(waveform, n_fft=N_FFT, hop_length=HOP_LENGTH, window="hann", center=True, pad_mode="reflect")
+        )
+        ** 2
+    )
     # WhisperFeatureExtractor drops the final STFT frame (`[:, :-1]`)
     power = np.asarray(spec[:, :-1], dtype=np.float32)
     mel = mel_filters() @ power
@@ -176,16 +176,8 @@ def embed_prompt(model: OnnxQwenModel, input_ids: np.ndarray, audio_features: np
 def greedy_generate(model: OnnxQwenModel, prompt_emb: np.ndarray, max_new_tokens: int = MAX_NEW_TOKENS) -> list[int]:
     """Greedy autoregressive decoding through `decoder_model_merged_q4`'s KV cache."""
     out_names = [o.name for o in model.decoder.get_outputs()]
-    kv_outputs = [
-        out_names.index(f"present.{layer}.{kind}")
-        for layer in range(28)
-        for kind in ("key", "value")
-    ]
-    kv_inputs = [
-        f"past_key_values.{layer}.{kind}"
-        for layer in range(28)
-        for kind in ("key", "value")
-    ]
+    kv_outputs = [out_names.index(f"present.{layer}.{kind}") for layer in range(28) for kind in ("key", "value")]
+    kv_inputs = [f"past_key_values.{layer}.{kind}" for layer in range(28) for kind in ("key", "value")]
     cache: list[np.ndarray] | None = None
     past_len = 0
     generated: list[int] = []
@@ -200,11 +192,7 @@ def greedy_generate(model: OnnxQwenModel, prompt_emb: np.ndarray, max_new_tokens
             "num_logits_to_keep": np.array(1, dtype=np.int64),
         }
         for index, name in enumerate(kv_inputs):
-            feeds[name] = (
-                cache[index]
-                if cache is not None
-                else np.zeros((1, 8, 0, 128), dtype=np.float32)
-            )
+            feeds[name] = cache[index] if cache is not None else np.zeros((1, 8, 0, 128), dtype=np.float32)
         out = model.decoder.run(None, feeds)
         token = int(np.argmax(np.asarray(out[0])[0, -1]))
         cache = [np.asarray(out[index], dtype=np.float32) for index in kv_outputs]
@@ -221,151 +209,6 @@ def embed_one(model: OnnxQwenModel, token_id: int) -> np.ndarray:
     return np.asarray(emb, dtype=np.float32)
 
 
-# --- Forced aligner text/timestamp codec (rules from Qwen's Apache-2.0 ForcedAlignerProcessor) ---
-
-
-def _kept_char(ch: str) -> bool:
-    cat = unicodedata.category(ch)
-    return ch == "'" or cat.startswith("L") or cat.startswith("N")
-
-
-def _clean_token(token: str) -> str:
-    return "".join(ch for ch in token if _kept_char(ch))
-
-
-def _is_cjk_char(ch: str) -> bool:
-    code = ord(ch)
-    return (
-        0x4E00 <= code <= 0x9FFF
-        or 0x3400 <= code <= 0x4DBF
-        or 0x20000 <= code <= 0x2A6DF
-        or 0x2A700 <= code <= 0x2B73F
-        or 0x2B740 <= code <= 0x2B81F
-        or 0x2B820 <= code <= 0x2CEAF
-        or 0xF900 <= code <= 0xFAFF
-        or 0xAC00 <= code <= 0xD7A3  # Hangul syllables (character-level units without soynlp)
-        or 0x3040 <= code <= 0x30FF  # Hiragana / Katakana
-    )
-
-
-def align_words(text: str, language: str) -> list[str]:
-    """Clean word/character units for the aligner prompt.
-
-    Japanese and Korean are split per character with Latin runs grouped, rather than through
-    `nagisa` (which drags in `DyNet38`); lyric alignment maps cleanly onto per-note characters.
-    """
-    lang = language.lower()
-    if lang in ("japanese", "korean"):
-        raw_chars: list[str] = []
-        latin: list[str] = []
-        for ch in text:
-            if _is_cjk_char(ch):
-                if latin:
-                    cleaned = _clean_token("".join(latin))
-                    if cleaned:
-                        raw_chars.append(cleaned)
-                    latin = []
-                raw_chars.append(ch)
-            elif _kept_char(ch):
-                latin.append(ch)
-            else:
-                if latin:
-                    cleaned = _clean_token("".join(latin))
-                    if cleaned:
-                        raw_chars.append(cleaned)
-                    latin = []
-        if latin:
-            cleaned = _clean_token("".join(latin))
-            if cleaned:
-                raw_chars.append(cleaned)
-        return raw_chars
-
-    words: list[str] = []
-    for seg in text.split():
-        cleaned = _clean_token(seg)
-        if not cleaned:
-            continue
-        # split CJK characters out of otherwise Latin runs, as upstream does
-        buf: list[str] = []
-        for ch in cleaned:
-            if _is_cjk_char(ch):
-                if buf:
-                    words.append("".join(buf))
-                    buf = []
-                words.append(ch)
-            else:
-                buf.append(ch)
-        if buf:
-            words.append("".join(buf))
-    return words
-
-
-def align_prompt(text: str, language: str) -> tuple[list[str], str]:
-    word_list = align_words(text, language)
-    body = "<timestamp><timestamp>".join(word_list) + "<timestamp><timestamp>"
-    prompt = f"{AUDIO_START}{AUDIO_TOKEN}{AUDIO_END}" + body
-    return word_list, prompt
-
-
-def fix_timestamp(values: np.ndarray | list[float]) -> list[int]:
-    """Monotone the timestamp sequence via longest non-decreasing subsequence and neighbour fill."""
-    data = [float(x) for x in values]
-    n = len(data)
-    if n == 0:
-        return []
-    dp = [1] * n
-    parent = [-1] * n
-    for i in range(1, n):
-        for j in range(i):
-            if data[j] <= data[i] and dp[j] + 1 > dp[i]:
-                dp[i] = dp[j] + 1
-                parent[i] = j
-    max_idx = max(range(n), key=lambda i: dp[i])
-    normal_indices: list[int] = []
-    idx = max_idx
-    while idx != -1:
-        normal_indices.append(idx)
-        idx = parent[idx]
-    normal_indices.reverse()
-    is_normal = [False] * n
-    for i in normal_indices:
-        is_normal[i] = True
-
-    result = data.copy()
-    i = 0
-    while i < n:
-        if is_normal[i]:
-            i += 1
-            continue
-        j = i
-        while j < n and not is_normal[j]:
-            j += 1
-        left_val = next((result[k] for k in range(i - 1, -1, -1) if is_normal[k]), None)
-        right_val = next((result[k] for k in range(j, n) if is_normal[k]), None)
-        count = j - i
-        if count <= 2:
-            for k in range(i, j):
-                if left_val is None:
-                    result[k] = right_val if right_val is not None else result[i]
-                elif right_val is None:
-                    result[k] = left_val
-                else:
-                    result[k] = left_val if (k - (i - 1)) <= (j - k) else right_val
-        else:
-            if left_val is not None and right_val is not None:
-                step = (right_val - left_val) / (count + 1)
-                for k in range(i, j):
-                    result[k] = left_val + step * (k - i + 1)
-            elif left_val is not None:
-                for k in range(i, j):
-                    result[k] = left_val
-            elif right_val is not None:
-                for k in range(i, j):
-                    result[k] = right_val
-        i = j
-    return [int(round(v)) for v in result]
-
-
 # --- ASR output cleanup (ported from Qwen's Apache-2.0 `qwen_asr.inference.utils`) ---
 
 
@@ -380,7 +223,7 @@ def fix_repetitions(text: str, threshold: int = 20) -> str:
             count = 1
             while i + count < n and s[i + count] == s[i]:
                 count += 1
-            res.append(s[i] if count > thresh else s[i:i + count])
+            res.append(s[i] if count > thresh else s[i : i + count])
             i += count
         return "".join(res)
 
@@ -396,11 +239,11 @@ def fix_repetitions(text: str, threshold: int = 20) -> str:
             for k in range(1, max_len + 1):
                 if i + k * thresh > n:
                     break
-                pattern = s[i:i + k]
+                pattern = s[i : i + k]
                 if all(s[i + rep * k : i + (rep + 1) * k] == pattern for rep in range(1, thresh)):
                     total = thresh
                     end = i + thresh * k
-                    while end + k <= n and s[end:end + k] == pattern:
+                    while end + k <= n and s[end : end + k] == pattern:
                         total += 1
                         end += k
                     result.append(pattern)
