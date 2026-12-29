@@ -11,7 +11,7 @@ import pytest
 
 from namioto import midi, project
 from namioto.channels import Channel
-from namioto.meter_map import MeterMap
+from namioto.meter_map import MeterMap, MeterPoint
 from namioto.tempo_map import TempoMap, TempoPoint
 
 
@@ -69,12 +69,14 @@ def test_a_round_trip_keeps_the_notes_and_the_channels(tmp_path) -> None:
         assert abs(written.duration - back.duration) < 0.002
 
 
-def test_a_files_track_name_is_ignored(tmp_path) -> None:
-    """A name rides on a track chunk, not on a channel: the project file is where a name lives."""
+def test_a_files_track_name_is_kept(tmp_path) -> None:
+    """Track names label both the channel that plays them and the saved `MidiTrackInfo`."""
     path = tmp_path / "named.mid"
     file_with([("Lead", [*note(0, 60, 0, 480)])]).save(path)
 
-    assert midi.read(path).channels[0].name == ""
+    imported = midi.read(path)
+    assert imported.channels[0].name == "Lead"
+    assert imported.tracks[1].name == "Lead"
 
 
 def test_export_writes_lyrics_as_lyric_meta_events_on_the_notes_channel(tmp_path) -> None:
@@ -313,13 +315,18 @@ def test_a_meter_change_is_written_as_one_signature_on_its_own_beat(tmp_path) ->
     assert ticks == [0, 8 * midi.PPQ]
 
 
-def test_a_bar_length_that_is_not_whole_is_rounded_to_the_nearest_count() -> None:
-    meter = MeterMap.from_pairs([[0, 2.5, 1]])
-    data = midi.to_bytes((Channel(channel=0),), (project.Note(1.0, 0.5, 60, 0),), 120.0, meter_map=meter)
+def test_eighth_note_time_signatures_write_and_read_back_exactly() -> None:
+    meter = MeterMap((MeterPoint(0.0, 6, 8, 1), MeterPoint(3.0, 7, 8, 1)))
+    data = midi.to_bytes((Channel(channel=0),), (project.Note(0.5, 0.5, 60, 0),), 120.0, meter_map=meter)
     stream = mido.MidiFile(file=io.BytesIO(data))
-    events = [message for track in stream.tracks for message in track if message.type == "time_signature"]
-    # MIDI counts beats in whole numbers only, so 2.5 is written as the nearer 2
-    assert [message.numerator for message in events] == [2]
+    events = [
+        (tick, msg.numerator, msg.denominator)
+        for tick, msg in absolute(stream.tracks[0])
+        if msg.type == "time_signature"
+    ]
+    assert events == [(0, 6, 8), (3 * 480, 7, 8)]
+    back = midi.read_bytes(data).meter_map
+    assert [(point.numerator, point.denominator) for point in back.points] == [(6, 8), (7, 8)]
 
 
 def test_a_signature_shares_its_beat_with_the_notes_without_getting_in_front_of_them(tmp_path) -> None:
@@ -458,3 +465,176 @@ def test_a_file_that_is_not_midi_says_so(tmp_path) -> None:
     empty.write_bytes(b"")
     with pytest.raises((EOFError, OSError, ValueError)):
         midi.read(empty)
+
+
+def build_rich_midi(path) -> mido.MidiFile:
+    """An 11-instrument-track score at PPQ 960 with bends, CCs, markers, meter and tempo changes."""
+    mid = mido.MidiFile(type=1, ticks_per_beat=960, charset="utf-8")
+    conductor = mido.MidiTrack()
+    raw: list[tuple[int, int, mido.Message | mido.MetaMessage]] = [
+        (0, 0, mido.MetaMessage("set_tempo", tempo=500000)),
+        (0, 0, mido.MetaMessage("time_signature", numerator=2, denominator=4)),
+        (4 * 960, 0, mido.MetaMessage("set_tempo", tempo=600000)),  # 100 BPM from beat 4
+        (4 * 960, 0, mido.MetaMessage("time_signature", numerator=4, denominator=4)),
+    ]
+    for index in range(21):
+        raw.append((index * 2 * 960, 0, mido.MetaMessage("marker", text=f"Section {index + 1}")))
+    prev = 0
+    for tick, _order, message in sorted(raw, key=lambda item: (item[0], item[1])):
+        message.time = tick - prev
+        conductor.append(message)
+        prev = tick
+    mid.tracks.append(conductor)
+
+    velocities = list(range(20, 98))  # 78 distinct velocities
+    for index in range(11):
+        track = mido.MidiTrack()
+        track.append(mido.MetaMessage("track_name", name=f"Instrument {index}", time=0))
+        track.append(mido.Message("program_change", channel=index, program=index * 3, time=0))
+        track.append(mido.Message("control_change", channel=index, control=10, value=64 + index, time=0))
+        events: list[tuple[int, int, mido.Message]] = []
+        for step in range(8):
+            start = step * 960 + index
+            end = start + 720
+            velocity = velocities[(index * 7 + step) % len(velocities)]
+            events.append((start, 3, mido.Message("note_on", channel=index, note=60 + index, velocity=velocity)))
+            events.append((end, 1, mido.Message("note_off", channel=index, note=60 + index, velocity=12 + index)))
+        for bend in range(20):
+            events.append((bend * 240, 2, mido.Message("pitchwheel", channel=index, pitch=bend * 100 - 900)))
+        for expr in range(5):
+            events.append((expr * 480, 2, mido.Message("control_change", channel=index, control=11, value=40 + expr)))
+        events.append((960 * 3, 2, mido.Message("control_change", channel=index, control=64, value=127)))
+        events.append((960 * 4, 2, mido.Message("control_change", channel=index, control=64, value=0)))
+        events.append((960 * 5, 2, mido.Message("program_change", channel=index, program=100 + index)))
+        prev = 0
+        for tick, _order, message in sorted(events, key=lambda item: (item[0], item[1])):
+            message.time = tick - prev
+            track.append(message)
+            prev = tick
+        mid.tracks.append(track)
+    mid.save(path)
+    return mid
+
+
+def export_imported(data: bytes, preset: str = "daw") -> mido.MidiFile:
+    imported = midi.read_bytes(data, wavetone=False)
+    out = midi.to_bytes(
+        imported.channels,
+        imported.notes,
+        imported.tempo_map,
+        preset=preset,
+        meter_map=imported.meter_map,
+        events=imported.events,
+        tracks=imported.tracks,
+        markers=imported.markers,
+        ppq=imported.ppq,
+    )
+    return mido.MidiFile(file=io.BytesIO(out))
+
+
+def collect_exported(smfile: mido.MidiFile) -> dict:
+    notes_on, pitchwheels, ccs, programs, markers, signatures = [], [], [], [], [], []
+    track_names = []
+    for track in smfile.tracks:
+        tick = 0
+        for msg in track:
+            tick += msg.time
+            if msg.type == "note_on" and msg.velocity > 0:
+                notes_on.append((tick, msg.channel, msg.note, msg.velocity))
+            elif msg.type == "pitchwheel":
+                pitchwheels.append((tick, msg.channel, msg.pitch))
+            elif msg.type == "control_change":
+                ccs.append((tick, msg.channel, msg.control, msg.value))
+            elif msg.type == "program_change":
+                programs.append((tick, msg.channel, msg.program))
+            elif msg.type == "marker":
+                markers.append((tick, msg.text))
+            elif msg.type == "time_signature":
+                signatures.append((tick, msg.numerator, msg.denominator))
+        for msg in track:
+            if msg.type == "track_name":
+                track_names.append(msg.name)
+                break
+    return {
+        "notes_on": sorted(notes_on),
+        "pitchwheels": sorted(pitchwheels),
+        "ccs": sorted(ccs),
+        "programs": sorted(programs),
+        "markers": sorted(markers),
+        "signatures": sorted(signatures),
+        "track_names": track_names,
+    }
+
+
+def test_daw_round_trip_preserves_every_fidelity_row(tmp_path) -> None:
+    source_path = tmp_path / "rich.mid"
+    original = build_rich_midi(source_path)
+
+    exported = export_imported(source_path.read_bytes(), preset="daw")
+    assert exported.ticks_per_beat == 960
+    assert len(exported.tracks) == len(original.tracks) == 12
+
+    before = collect_exported(original)
+    after = collect_exported(exported)
+    assert len(after["notes_on"]) == len(before["notes_on"]) == 88
+    assert {row[3] for row in after["notes_on"]} == {row[3] for row in before["notes_on"]}
+    assert after["pitchwheels"] == before["pitchwheels"]
+    # CC10 pan (11), CC11 expression (55) and CC64 pedal (22) all survive; only the opening CC7s differ
+    cc_after = [row for row in after["ccs"] if row[2] != 7]
+    assert cc_after == before["ccs"]
+    assert sum(1 for row in after["programs"] if row[2] >= 100) == 11
+    assert after["markers"] == before["markers"] and len(after["markers"]) == 21
+    assert after["signatures"] == before["signatures"]
+    assert after["track_names"] == before["track_names"]
+    # release velocities ride on note_off too
+    releases = [msg.velocity for track in exported.tracks for msg in track if msg.type == "note_off"]
+    assert all(12 <= value <= 22 for value in releases)
+
+
+def test_standard_and_wavetone_presets_choose_lead_in_and_layout(tmp_path) -> None:
+    source_path = tmp_path / "rich.mid"
+    build_rich_midi(source_path)
+
+    standard = export_imported(source_path.read_bytes(), preset="standard")
+    plain_notes = [row for row in collect_exported(standard)["notes_on"] if row[0] < 4 * 960]
+    assert min(row[0] for row in plain_notes) < 960  # no four-beat lead-in pushed in front of notes
+
+    wavetone = export_imported(source_path.read_bytes(), preset="wavetone")
+    assert len(wavetone.tracks) == 11  # WaveTone layout is one track per channel
+    assert len(collect_exported(wavetone)["pitchwheels"]) == 220  # curves are still not dropped
+    stream = io.BytesIO()
+    wavetone.save(file=stream)
+    back = midi.read_bytes(stream.getvalue(), wavetone=True)
+    original_notes = midi.read(source_path)
+    assert [(round(n.start, 3), n.velocity) for n in back.notes] == [
+        (round(n.start, 3), n.velocity) for n in original_notes.notes
+    ]
+
+    with pytest.raises(ValueError):
+        midi.to_bytes((), (), 120.0, preset="nonsense")
+
+
+def test_controller_events_and_release_velocity_round_trip_in_seconds() -> None:
+    channel = Channel(channel=0)
+    notes = (project.Note(0.0, 0.5, 60, 0, velocity=37, release_velocity=9),)
+    events = (
+        project.MidiEvent(0.25, "pitchwheel", 0, value=-2048),
+        project.MidiEvent(0.25, "control_change", 0, value=100, control=11),
+        project.MidiEvent(0.4, "aftertouch", 0, value=30),
+        project.MidiEvent(0.4, "polytouch", 0, value=25, note=60),
+    )
+    data = midi.to_bytes((channel,), notes, 120.0, wavetone=False, events=events)
+    imported = midi.read_bytes(data)
+    assert imported.notes[0].velocity == 37
+    assert imported.notes[0].release_velocity == 9
+    curves = [
+        (event.type, event.value, event.control, event.note)
+        for event in imported.events
+        if event.type != "program_change" and not (event.type == "control_change" and event.control == 7)
+    ]
+    assert curves == [
+        ("pitchwheel", -2048, 0, 0),
+        ("control_change", 100, 11, 0),
+        ("aftertouch", 30, 0, 0),
+        ("polytouch", 25, 0, 60),
+    ]

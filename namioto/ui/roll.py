@@ -44,11 +44,12 @@ from PySide6.QtWidgets import (
 
 from namioto.analysis.spectrum import MIDI_OFFSET, NOTE_COUNT, NoteSpectrum
 from namioto.channels import CHANNEL_COUNT, Channel, free_channel
-from namioto.document import MIN_DURATION, PITCH_COUNT, PITCH_MAX, PITCH_MIN, Document, Note
+from namioto.document import MIN_DURATION, PITCH_COUNT, PITCH_MAX, PITCH_MIN, STORED_MIN_DURATION, Document, Note
 from namioto.i18n import tr
 from namioto.interaction import Interaction, Tool
 from namioto.markers import Marker, MarkerList
 from namioto.meter_map import DEFAULT_BEATS_PER_BAR, MeterMap
+from namioto.project import MidiEvent
 from namioto.tempo_map import TempoMap
 from namioto.ui import theme
 from namioto.ui.blocks import CLICK_SLOP_PX, Press, block_part
@@ -129,14 +130,28 @@ class _RollState:
     """
 
     channels: tuple[Channel, ...]
-    notes: tuple[tuple[int, float, float, int, int, str], ...]
+    notes: tuple[tuple, ...]
     selected: frozenset[int]
     active_channel: int
     tempo: TempoMap = TempoMap()
+    meter: MeterMap = MeterMap.single()
+    markers: tuple[Marker, ...] = ()
+    midi_events: tuple = ()
+    midi_tracks: tuple = ()
+    midi_ppq: int = 0
 
 
 def _state_data(state: _RollState) -> tuple:
-    return (state.channels, state.notes, state.tempo)
+    return (
+        state.channels,
+        state.notes,
+        state.tempo,
+        state.meter,
+        state.markers,
+        state.midi_events,
+        state.midi_tracks,
+        state.midi_ppq,
+    )
 
 
 class _RollEdit(QUndoCommand):
@@ -345,6 +360,7 @@ class PianoRollView(QGraphicsView):
     viewport_changed = Signal()
     zoom_changed = Signal()
     notes_changed = Signal()
+    tempo_changed = Signal()
     gesture_started = Signal()
     gesture_finished = Signal()
     channels_changed = Signal()
@@ -377,6 +393,11 @@ class PianoRollView(QGraphicsView):
         # time, `set_meter_map` only decides where the bar lines and their numbers fall.
         self._meter = MeterMap.single()
         self._markers: tuple[Marker, ...] = ()  # bookmarks, drawn on their own lane; edits come later
+        # MIDI pass-through data with no widget of its own: kept on the view so undo snapshots
+        # carry notes, tempo, meter, markers and automation together as one document state
+        self.midi_events: tuple = ()
+        self.midi_tracks: tuple = ()
+        self.midi_ppq: int = 0
         self.gain = 240.0
         self.contrast = 1.0
         self.spectrum: SpectrumImage | None = None
@@ -386,7 +407,7 @@ class PianoRollView(QGraphicsView):
         self._gesture: Gesture | None = None  # the pointer gesture in flight, from press to release
         self.document = Document(channels=[Channel(channel=0, color=theme.NOTE_PALETTE[0])])
         self._items: list[NoteItem] = []
-        self._clipboard: tuple[tuple[int, float, float, int], ...] = ()
+        self._clipboard: tuple[tuple[int, float, float, int, int, int], ...] = ()
         self.active_channel = 0
         self._stack = QUndoStack(self)
         self._stack.setUndoLimit(HISTORY_LIMIT)
@@ -454,8 +475,9 @@ class PianoRollView(QGraphicsView):
                 start = self._tempo.seconds_at(note.start)
                 end = self._tempo.seconds_at(note.end)
                 note.set_range(tempo.beats_at(start), note.pitch)
-                note.set_duration(max(MIN_DURATION, tempo.beats_at(end) - tempo.beats_at(start)))
+                note.set_duration(max(STORED_MIN_DURATION, tempo.beats_at(end) - tempo.beats_at(start)))
         self._tempo = tempo
+        self.tempo_changed.emit()
         self._update_scene()
         self.refresh()
 
@@ -537,9 +559,9 @@ class PianoRollView(QGraphicsView):
         """Replace every note in one go: a project or an extraction arrives all at once.
 
         A note may carry a fourth element, the channel it plays on, a fifth, the stable id it was
-        saved under, and a sixth, the word sung on it; `next_id` is the id the project file says is
-        free next. Without it, the current allocator is kept, including when undo restores older
-        notes.
+        saved under, a sixth, the word sung on it, a seventh and eighth, the MIDI velocities, and
+        a ninth, its source MIDI track index; `next_id` is the id the project file says is free
+        next. Without it, the current allocator is kept, including when undo restores older notes.
         """
         with self._edit("Replace notes"):
             self._drop_items()
@@ -552,6 +574,10 @@ class PianoRollView(QGraphicsView):
                         item[3] if len(item) > 3 else 0,
                         item[4] if len(item) > 4 else 0,
                         item[5] if len(item) > 5 else "",
+                        item[6] if len(item) > 6 else 100,
+                        item[7] if len(item) > 7 else 0,
+                        item[8] if len(item) > 8 else -1,
+                        tuple(item[9]) if len(item) > 9 and item[9] else (),
                     )
                     for item in notes
                 ),
@@ -637,11 +663,28 @@ class PianoRollView(QGraphicsView):
         return _RollState(
             channels=tuple(self.channels),
             notes=tuple(
-                (note.pitch, note.start, note.duration, note.channel, note.id, note.note.lyric) for note in self.notes()
+                (
+                    note.pitch,
+                    note.start,
+                    note.duration,
+                    note.channel,
+                    note.id,
+                    note.note.lyric,
+                    note.note.velocity,
+                    note.note.release_velocity,
+                    note.note.track,
+                    note.note.seq,
+                )
+                for note in self.notes()
             ),
             selected=frozenset(index for index, item in enumerate(self._items) if item.isSelected()),
             active_channel=self.active_channel,
             tempo=self._tempo,
+            meter=self._meter,
+            markers=tuple(self._markers),
+            midi_events=tuple(self.midi_events),
+            midi_tracks=tuple(self.midi_tracks),
+            midi_ppq=self.midi_ppq,
         )
 
     def _push(self, before: _RollState, after: _RollState, text: str) -> bool:
@@ -650,6 +693,10 @@ class PianoRollView(QGraphicsView):
             return False
         self._stack.push(_RollEdit(self, before, after, text))
         return True
+
+    def transaction(self, text: str):
+        """Public alias for one nested edit block: everything inside lands in one undo step."""
+        return self._edit(text)
 
     @contextmanager
     def _edit(self, text: str):
@@ -722,6 +769,11 @@ class PianoRollView(QGraphicsView):
         try:
             # the map goes back first, so the notes below land on the grid they were kept against
             self.set_tempo(state.tempo, keep_notes=False)
+            self.set_meter_map(state.meter)
+            self.set_markers(state.markers)
+            self.midi_events = state.midi_events
+            self.midi_tracks = state.midi_tracks
+            self.midi_ppq = state.midi_ppq
             self.set_notes(state.notes)
             self.set_channels(state.channels)
             for index in state.selected:
@@ -802,7 +854,13 @@ class PianoRollView(QGraphicsView):
             self.active_channel_changed.emit(self.active_channel)
 
     def add_channel(self, program: int = 0) -> Channel | None:
-        number = free_channel(self.channels)
+        # channels that only carry automation are not on cards yet, but their lane is taken
+        used = (
+            {channel.channel for channel in self.channels}
+            | {event.channel for event in self.midi_events}
+            | {number for track in self.midi_tracks for number in track.channels}
+        )
+        number = next((n for n in range(CHANNEL_COUNT) if n not in used), None)
         if number is None:
             return None
         channel = Channel(channel=number, color=theme.NOTE_PALETTE[number % len(theme.NOTE_PALETTE)], program=program)
@@ -817,6 +875,7 @@ class PianoRollView(QGraphicsView):
             return False
         with self._edit("Delete channel"):
             removed = self.document.remove_channel(number)
+            self.midi_events = tuple(event for event in self.midi_events if event.channel != number)
             gone = {id(note) for note in removed or ()}
             for item in list(self._items):
                 if id(item.note) in gone:
@@ -833,14 +892,62 @@ class PianoRollView(QGraphicsView):
     def set_channel_field(self, number: int, **fields) -> None:
         with self._edit("Edit channel"):
             self.document.set_channel_field(number, **fields)
+            if "program" in fields or "volume" in fields:
+                self._sync_channel_setup_events(
+                    number,
+                    program=fields.get("program"),
+                    volume=fields.get("volume"),
+                )
             self._sync_channel_visuals()
             self.channels_changed.emit()
+
+    def _sync_channel_setup_events(self, number: int, program: int | None = None, volume: int | None = None) -> None:
+        """Write an explicit instrument/volume edit into the channel's tick-0 setup events.
+
+        Source tracks export their events without re-synthesizing Channel defaults, so a user's
+        edit to the card must land on the initial program/CC7 itself while later automation at
+        other ticks stays untouched. Bank CC0/CC32 messages keep their slot and order.
+        """
+        events = list(self.midi_events)
+        track_index = next((t.index for t in self.midi_tracks if t.channel == number), -1)
+
+        def replace_initial(kind: str, control: int, value: int) -> None:
+            hits = [
+                i
+                for i, e in enumerate(events)
+                if e.channel == number
+                and e.type == kind
+                and (kind != "control_change" or e.control == control)
+                and e.time <= 1e-6
+            ]
+            if hits:
+                for i in hits:
+                    events[i] = events[i]._replace(value=value)
+            else:
+                cc = control if kind == "control_change" else 0
+                events.append(MidiEvent(0.0, kind, number, value=value, control=cc, track=track_index))
+
+        if program is not None:
+            replace_initial("program_change", 0, min(127, max(0, int(program))))
+        if volume is not None:
+            replace_initial("control_change", 7, min(127, max(0, int(volume))))
+        self.midi_events = tuple(events)
 
     def set_channel_number(self, old: int, new: int) -> bool:
         """Move a channel and its notes onto another MIDI channel; its colour follows the number."""
         with self._edit("Change channel"):
             if not self.document.set_channel_number(old, new):
                 return False
+            self.midi_events = tuple(
+                event._replace(channel=new) if event.channel == old else event for event in self.midi_events
+            )
+            self.midi_tracks = tuple(
+                track._replace(
+                    channel=new if track.channel == old else track.channel,
+                    channels=tuple(sorted({new if c == old else c for c in track.channels})),
+                )
+                for track in self.midi_tracks
+            )
             self.document.set_channel_field(new, color=theme.NOTE_PALETTE[new % len(theme.NOTE_PALETTE)])
             if self.active_channel == old:
                 self.active_channel = new
@@ -913,7 +1020,17 @@ class PianoRollView(QGraphicsView):
         if not selection:
             return False
         anchor = selection[0].start
-        self._clipboard = tuple((note.pitch, note.start - anchor, note.duration, note.channel) for note in selection)
+        self._clipboard = tuple(
+            (
+                note.pitch,
+                note.start - anchor,
+                note.duration,
+                note.channel,
+                note.note.velocity,
+                note.note.release_velocity,
+            )
+            for note in selection
+        )
         return True
 
     def paste_notes(self) -> bool:
@@ -926,14 +1043,21 @@ class PianoRollView(QGraphicsView):
         anchor = self._snap_beats(self.to_beats(self.playhead or 0.0))
         placed = False
         with self._edit("Paste notes"):
-            for pitch, offset, duration, channel in self._clipboard:
+            for pitch, offset, duration, channel, velocity, release_velocity in self._clipboard:
                 place = channel if channel in known else self.active_channel
                 if self._locked(place):
                     continue  # a locked channel takes no new notes
                 if not placed:
                     self._clear_selection()
                 placed = True
-                note = Note(pitch, anchor + self.snap_movement_beats(offset), duration, place)
+                note = Note(
+                    pitch,
+                    anchor + self.snap_movement_beats(offset),
+                    duration,
+                    place,
+                    velocity=velocity,
+                    release_velocity=release_velocity,
+                )
                 self.document.add_note(note)
                 self._add_item(note).setSelected(True)
             self._update_scene()

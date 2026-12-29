@@ -37,7 +37,7 @@ from namioto.utils import write_json
 FORMAT = "namioto"
 VERSION = 2
 SUFFIX = ".nto"
-NOTE_DECIMALS = 4
+NOTE_DECIMALS = 7  # 100 ns resolution: keeps a single tick exact even at PPQ 7680
 DIVISIONS = ("beats", "seconds")
 
 PROJECT_SECTIONS: tuple[Section, ...] = (
@@ -299,8 +299,9 @@ def to_settings_dict(settings: ProjectSettings) -> dict[str, dict]:
 
 class Note(NamedTuple):
     """A note as the file holds it: when it starts and how long it lasts in seconds, its pitch, the
-    MIDI channel it plays on, the word sung on it, and the stable id a saved mapping names it by
-    (0 for an old file)."""
+    MIDI channel it plays on, the word sung on it, the stable id a saved mapping names it by
+    (0 for an old file), the MIDI velocity (default 100, as files written before velocities had)
+    and the note-off release velocity (0 by default)."""
 
     start: float
     duration: float
@@ -308,6 +309,49 @@ class Note(NamedTuple):
     channel: int = 0
     id: int = 0
     lyric: str = ""
+    velocity: int = 100
+    release_velocity: int = 0
+    track: int = -1  # source MTrk index this note came from, -1 for notes created in the editor
+    seq: tuple = ()  # (note_on seq, note_off seq) within the source track's channel messages, or ()
+
+
+class MidiEvent(NamedTuple):
+    """One non-note channel message kept verbatim for round trips, timed in seconds from the origin.
+
+    `type` is mido's type name: `pitchwheel` (value = pitch, -8192..8191), `control_change`
+    (control = controller number, value = 0..127, so CC10 pan, CC11 expression and CC64 sustain all
+    survive), `program_change` (value = program, for mid-track patch changes), `aftertouch` and
+    `polytouch` (note = key, value = pressure). `track` is the source MTrk index or -1 when loose.
+    """
+
+    time: float
+    type: str
+    channel: int = 0
+    value: int = 0
+    control: int = 0
+    note: int = 0
+    track: int = -1
+    seq: int = -1  # position among the source track's channel messages (shares the Note.seq counter)
+
+
+class MidiMetaEvent(NamedTuple):
+    """A track-scoped meta message Namioto does not model structurally (`text`, `key_signature`, …)."""
+
+    time: float  # seconds from the origin (after any stripped lead-in)
+    type: str
+    text: str = ""
+    key: str = ""
+
+
+class MidiTrackInfo(NamedTuple):
+    """A source MTrk chunk: its position in the file, its name, and the MIDI channels it plays on."""
+
+    index: int
+    name: str = ""
+    channel: int = -1  # primary MIDI channel for the track, or -1 when it carries no channel data
+    channels: tuple[int, ...] = ()
+    events: tuple[MidiMetaEvent, ...] = ()  # unmodeled meta events in source order, on this track
+    end_time: float = 0.0  # source end_of_track position in seconds, so trailing rest survives
 
 
 @dataclass(frozen=True)
@@ -317,12 +361,17 @@ class Project:
     channels: tuple[Channel, ...] = ()
     notes: tuple[Note, ...] = ()
     next_id: int = 1
-    # the beat grid's tempo over the song; `settings.tempo.bpm` mirrors its first point
-    tempo_map: TempoMap = field(default_factory=TempoMap)
+    # the beat grid's tempo over the song; `settings.tempo.bpm` mirrors its first point.
+    # None means "build one from settings"; an explicit map (even TempoMap()) is always authoritative
+    tempo_map: TempoMap | None = None
     # the bar lengths that tempo is counted in, and the bookmarks laid on it; both are song data,
     # so they sit beside the tempo rather than inside a settings section
     meter_map: MeterMap = field(default_factory=MeterMap.single)
     markers: tuple[Marker, ...] = ()
+    # MIDI round-trip data the editor has no widget for yet: controller curves, source tracks, division
+    midi_events: tuple[MidiEvent, ...] = ()
+    midi_tracks: tuple[MidiTrackInfo, ...] = ()
+    ppq: int = 0  # source ticks per quarter note; 0 writes the default division
 
     def __post_init__(self) -> None:
         """Keep the one-tempo field and the map's first point saying the same thing.
@@ -331,10 +380,11 @@ class Project:
         map has the tempo field follow the map's first point: two ways of saying the same value
         cannot drift apart into a file that says one tempo and draws another.
         """
-        if self.tempo_map == TempoMap() and self.settings.tempo.bpm != self.tempo_map.bpm:
-            object.__setattr__(self, "tempo_map", TempoMap.single(self.settings.tempo.bpm))
-        else:
-            self.settings.tempo.bpm = self.tempo_map.bpm
+        tempo_map = self.tempo_map
+        if tempo_map is None:
+            tempo_map = TempoMap.single(self.settings.tempo.bpm)
+            object.__setattr__(self, "tempo_map", tempo_map)
+        self.settings.tempo.bpm = tempo_map.bpm
 
 
 def looks_like_project(path: str | Path) -> bool:
@@ -362,13 +412,14 @@ def store_audio(project_path: str | Path, audio: str | Path | None) -> str:
 
 def to_dict(project: Project) -> dict:
     settings = to_settings_dict(project.settings)
+    tempo_map = project.tempo_map or TempoMap.single(project.settings.tempo.bpm)
     # the tempo section is a single value, so it names the first point; the map carries the rest
-    settings["tempo"]["bpm"] = project.tempo_map.bpm
+    settings["tempo"]["bpm"] = tempo_map.bpm
     return {
         "format": FORMAT,
         "version": VERSION,
         **settings,
-        **({} if project.tempo_map.is_single else {"tempo_map": project.tempo_map.to_pairs()}),
+        **({} if tempo_map.is_single else {"tempo_map": tempo_map.to_pairs()}),
         # song data, not settings: written whether or not the score uses more than one meter, so a
         # reader never has to guess which side of the default a missing key meant
         "meter_map": project.meter_map.to_dict(),
@@ -383,10 +434,65 @@ def to_dict(project: Project) -> dict:
                 "channel": note.channel,
                 **({"id": note.id} if note.id else {}),
                 **({"lyric": note.lyric} if note.lyric else {}),
+                **({"velocity": note.velocity} if note.velocity != 100 else {}),
+                **({"release_velocity": note.release_velocity} if note.release_velocity else {}),
+                **({"track": note.track} if note.track >= 0 else {}),
+                **({"seq": list(note.seq)} if note.seq and len(note.seq) == 2 else {}),
             }
             for note in project.notes
         ],
         "note_id": project.next_id,
+        **(
+            {
+                "midi_events": [
+                    {
+                        "time": round(event.time, NOTE_DECIMALS),
+                        "type": event.type,
+                        "channel": event.channel,
+                        "value": event.value,
+                        **({"control": event.control} if event.control else {}),
+                        **({"note": event.note} if event.note else {}),
+                        **({"track": event.track} if event.track >= 0 else {}),
+                        **({"seq": event.seq} if event.seq >= 0 else {}),
+                    }
+                    for event in project.midi_events
+                ]
+            }
+            if project.midi_events
+            else {}
+        ),
+        **(
+            {
+                "midi_tracks": [
+                    {
+                        "index": track.index,
+                        **({"name": track.name} if track.name else {}),
+                        "channel": track.channel,
+                        "channels": list(track.channels),
+                        **(
+                            {
+                                "events": [
+                                    {
+                                        "time": round(meta.time, NOTE_DECIMALS),
+                                        "type": meta.type,
+                                        **({"text": meta.text} if meta.text else {}),
+                                        **({"key": meta.key} if meta.key else {}),
+                                    }
+                                    for meta in track.events
+                                ]
+                            }
+                            if track.events
+                            else {}
+                        ),
+                        **({"end_time": round(track.end_time, NOTE_DECIMALS)} if track.end_time else {}),
+                    }
+                    for track in project.midi_tracks
+                ]
+            }
+            if project.midi_tracks
+            else {}
+        ),
+        **({"ppq": project.ppq} if project.ppq else {}),
     }
 
 
@@ -424,15 +530,146 @@ def _note(entry: Any) -> Note | None:
     if isinstance(identifier, bool) or not isinstance(identifier, int) or identifier < 0:
         identifier = 0
     lyric = entry.get("lyric", "")
+    velocity = entry.get("velocity", 100)
+    release_velocity = entry.get("release_velocity", 0)
+    if isinstance(velocity, bool) or not isinstance(velocity, (int, float)):
+        velocity = 100
+    if isinstance(release_velocity, bool) or not isinstance(release_velocity, (int, float)):
+        release_velocity = 0
+    track = entry.get("track", -1)
+    if isinstance(track, bool) or not isinstance(track, int) or track < 0:
+        track = -1
+    seq_raw = entry.get("seq")
+    seq: tuple = ()
+    if (
+        isinstance(seq_raw, (list, tuple))
+        and len(seq_raw) == 2
+        and all(not isinstance(v, bool) and isinstance(v, int) and v >= 0 for v in seq_raw)
+    ):
+        seq = (int(seq_raw[0]), int(seq_raw[1]))
     # a channel past the sixteen is a broken note, not a broken file: it plays on the last channel
     return Note(
         max(0.0, float(start)),
         float(duration),
-        int(round(pitch)),
+        min(max(int(round(pitch)), 0), 127),
         min(max(channel, 0), CHANNEL_COUNT - 1),
         identifier,
         lyric.strip()[: params.TEXT_LIMIT] if isinstance(lyric, str) else "",
+        min(max(int(round(velocity)), 1), 127),
+        min(max(int(round(release_velocity)), 0), 127),
+        track,
+        seq,
     )
+
+
+_EVENT_TYPES = ("pitchwheel", "control_change", "program_change", "aftertouch", "polytouch")
+
+
+def _midi_event(entry: Any) -> MidiEvent | None:
+    if not isinstance(entry, dict) or entry.get("type") not in _EVENT_TYPES:
+        return None
+    time = entry.get("time", 0.0)
+    value = entry.get("value", 0)
+    control = entry.get("control", 0)
+    note = entry.get("note", 0)
+    channel = entry.get("channel", 0)
+    track = entry.get("track", -1)
+    seq = entry.get("seq", -1)
+    for number in (time, value, control, note, channel, track, seq):
+        if isinstance(number, bool) or not isinstance(number, (int, float)):
+            return None
+    kind = entry["type"]
+    value = min(max(int(value), -8192), 8191) if kind == "pitchwheel" else min(max(int(value), 0), 127)
+    return MidiEvent(
+        max(0.0, float(time)),
+        kind,
+        min(max(int(channel), 0), CHANNEL_COUNT - 1),
+        value,
+        min(max(int(control), 0), 127),
+        min(max(int(note), 0), 127),
+        max(-1, int(track)),
+        max(-1, int(seq)),
+    )
+
+
+def _midi_events(value: Any) -> tuple[MidiEvent, ...]:
+    if not isinstance(value, list):
+        return ()
+    # keep the stored order: same-tick controller sequences (RPN, bank-before-program) rely on it
+    return tuple(event for entry in value if (event := _midi_event(entry)) is not None)
+
+
+def _midi_meta_events(value: Any) -> tuple[MidiMetaEvent, ...]:
+    if not isinstance(value, list):
+        return ()
+    found = []
+    for entry in value:
+        if not isinstance(entry, dict) or entry.get("type") not in _META_EVENT_TYPES:
+            continue
+        time = entry.get("time", 0.0)
+        if isinstance(time, bool) or not isinstance(time, (int, float)) or not math.isfinite(time):
+            continue
+        text, key = entry.get("text", ""), entry.get("key", "")
+        found.append(
+            MidiMetaEvent(
+                max(0.0, float(time)),
+                entry["type"],
+                text[: params.TEXT_LIMIT] if isinstance(text, str) else "",
+                key[:8] if isinstance(key, str) else "",
+            )
+        )
+    return tuple(found)
+
+
+_META_EVENT_TYPES = (
+    "text",
+    "copyright",
+    "instrument_name",
+    "cue_marker",
+    "key_signature",
+    "marker",
+    "lyrics",
+)
+
+
+def _midi_tracks(value: Any) -> tuple[MidiTrackInfo, ...]:
+    if not isinstance(value, list):
+        return ()
+    tracks = []
+    for entry in value:
+        if not isinstance(entry, dict):
+            continue
+        index = entry.get("index", len(tracks))
+        channel = entry.get("channel", -1)
+        if isinstance(index, bool) or not isinstance(index, int):
+            continue
+        if isinstance(channel, bool) or not isinstance(channel, int):
+            channel = -1
+        channels = entry.get("channels")
+        numbers = tuple(
+            sorted(
+                {
+                    number
+                    for number in (channels if isinstance(channels, list) else ())
+                    if not isinstance(number, bool) and isinstance(number, int) and 0 <= number < CHANNEL_COUNT
+                }
+            )
+        )
+        name = entry.get("name")
+        end_time = entry.get("end_time", 0.0)
+        if isinstance(end_time, bool) or not isinstance(end_time, (int, float)) or end_time < 0:
+            end_time = 0.0
+        tracks.append(
+            MidiTrackInfo(
+                max(0, index),
+                name.strip()[: params.TEXT_LIMIT] if isinstance(name, str) else "",
+                channel if 0 <= channel < CHANNEL_COUNT else -1,
+                numbers,
+                _midi_meta_events(entry.get("events")),
+                float(end_time),
+            )
+        )
+    return tuple(sorted(tracks, key=lambda track: track.index))
 
 
 def _channel(entry: Any) -> Channel:
@@ -502,7 +739,16 @@ def from_dict(data: Any) -> Project:
         channels = tuple(sorted(filled, key=lambda channel: channel.channel))
     settings = settings_from_dict(data)
     pairs = data.get("tempo_map")
-    tempo_map = TempoMap.from_pairs(pairs) if pairs else TempoMap.single(settings.tempo.bpm)
+    if pairs:
+        tempo_map = TempoMap.from_pairs(pairs)
+    else:
+        # old single-tempo files stored the exact float in tempo.bpm; `settings.tempo.bpm` was
+        # already rounded to the settings field's one-decimal display step above
+        raw_bpm = (data.get("tempo") or {}).get("bpm") if isinstance(data.get("tempo"), dict) else None
+        spec = FIELD_SPECS[("tempo", "bpm")]
+        if isinstance(raw_bpm, bool) or not isinstance(raw_bpm, (int, float)) or not math.isfinite(raw_bpm):
+            raw_bpm = settings.tempo.bpm
+        tempo_map = TempoMap.single(min(max(float(raw_bpm), spec.low), spec.high))
     settings.tempo.bpm = tempo_map.bpm
     return Project(
         settings=settings,
@@ -513,7 +759,16 @@ def from_dict(data: Any) -> Project:
         tempo_map=tempo_map,
         meter_map=_meter_map(data.get("meter_map")),
         markers=_markers(data.get("markers")),
+        midi_events=_midi_events(data.get("midi_events")),
+        midi_tracks=_midi_tracks(data.get("midi_tracks")),
+        ppq=_ppq(data.get("ppq")),
     )
+
+
+def _ppq(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        return 0
+    return value if 1 <= value <= 32767 else 0
 
 
 def _meter_map(value: Any) -> MeterMap:

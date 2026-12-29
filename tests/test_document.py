@@ -7,13 +7,13 @@ from namioto.channels import Channel
 from namioto.document import MIN_DURATION, PITCH_MAX, PITCH_MIN, Document, Note
 
 
-def test_a_note_lands_inside_the_roll() -> None:
+def test_a_note_keeps_full_midi_values_while_hand_drawn_limits_live_in_the_roll() -> None:
     note = Note(pitch=PITCH_MAX + 40, start=-3.0, duration=0.0, channel=99)
-    assert note.pitch == PITCH_MAX
+    assert note.pitch == 127
     assert note.start == 0.0
-    assert note.duration == MIN_DURATION
+    assert note.duration > 0 and note.duration < MIN_DURATION  # imported short notes are not stretched
     assert note.channel == 15
-    assert Note(pitch=PITCH_MIN - 40, start=0.0, duration=1.0).pitch == PITCH_MIN
+    assert Note(pitch=PITCH_MIN - 40, start=0.0, duration=0.002).pitch == 0
 
 
 def test_a_note_keeps_its_end_with_it() -> None:

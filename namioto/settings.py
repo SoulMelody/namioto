@@ -186,6 +186,17 @@ SECTIONS: tuple[Section, ...] = (
                 "WaveTone's MIDI export starts every note one bar late: reading that back turns it "
                 "back, and writing MIDI adds it, so files and the two programs agree",
             ),
+            Field(
+                "export_preset",
+                "choice",
+                "wavetone",
+                "MIDI export preset",
+                "Standard merges notes into one track per MIDI channel (no lead-in); WaveTone uses one "
+                "track per channel with its one-bar lead-in; DAW keeps the imported track layout, "
+                "original PPQ, track names and all controller and meta events",
+                choices=("standard", "wavetone", "daw"),
+                labels=("Standard MIDI", "WaveTone", "DAW (full fidelity)"),
+            ),
         ),
     ),
     # the sound the program plays with, then the clock it can share: MIDI, audio, sync

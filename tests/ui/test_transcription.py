@@ -461,3 +461,20 @@ def test_an_unreported_download_shows_an_indeterminate_bar(own_window) -> None:
     assert dialog.progress_label.text() == "Separating … 2/4"
     assert dialog.progress.value() == 2
     dialog.close()
+
+
+def test_transcription_keeps_other_lyrics_ids_and_tempo_change_durations(own_window) -> None:
+    from namioto.tempo_map import TempoMap
+
+    own_window.view.set_tempo(TempoMap.from_pairs([[0, 120], [4, 60]]), keep_notes=False)
+    own_window.view.set_channels((Channel(channel=0), Channel(channel=1)))
+    own_window.view.set_notes([(60, 0.0, 1.0, 0, 101, "甲"), (62, 1.0, 1.0, 1, 102, "乙")])
+    own_window._adopt_transcription([(1.5, 2.5, 61.0), (3.0, 4.0, 60.0)])
+    kept = {n.id: (n.channel, n.note.lyric) for n in own_window.view.notes() if n.channel != 0}
+    assert kept == {102: (1, "乙")}
+    pairs = [
+        (own_window.view.to_seconds(n.start), own_window.view.length_to_seconds(n.duration, n.start))
+        for n in own_window.view.notes()
+        if n.channel == 0
+    ]
+    assert [(round(start, 4), round(length, 4)) for start, length in sorted(pairs)] == [(1.5, 1.0), (3.0, 1.0)]

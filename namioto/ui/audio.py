@@ -18,7 +18,7 @@ from namioto.midi_port import find_synth_port as find_synth_port
 PREVIEW_SECONDS = 0.6
 SCHEDULER_TICK_MS = 5  # how late a note may start; the old thread slept in slices of the same size
 NOTE_ON, NOTE_OFF, VELOCITY = 0x90, 0x80, 100
-PROGRAM_CHANGE = 0xC0  # program change per channel: which instrument the synth should use
+PITCHWHEEL, CONTROL_CHANGE, PROGRAM_CHANGE = 0xE0, 0xB0, 0xC0
 DEFAULT_PROGRAM = 0  # a grand piano
 CHANNEL_VOLUME = (0xB0, 0x07)  # control change 7: the volume of a channel, 0 to 127
 ALL_NOTES_OFF = 123  # control change 123: releases every note of a channel, the sweep's safety net
@@ -35,6 +35,8 @@ class NotePlayer(QObject):
         super().__init__(parent)
         self.gain = 1.0
         self.delay_ms = 0  # how far ahead or behind the sound runs; the silent player carries it too
+        # controller/bend MidiEvent-like objects the window attaches before set_program()
+        self.events: tuple = ()
 
     def set_program(self, notes, speed, channels=()) -> None:
         """Prepare the notes to play: `(pitch, start, duration[, channel])` in seconds, the
@@ -124,14 +126,17 @@ class MidiPortOut(NotePlayer):
         self._volumes: dict[int, int] = {0: 100}
         super().__init__(parent)
         self.velocity = velocity
-        self._notes: tuple[tuple[int, float, float, int], ...] = ()
+        # (pitch, start, duration, channel, velocity, release_velocity)
+        self._notes: tuple[tuple[int, float, float, int, int, int], ...] = ()
         self._speed = 1.0
         self._delay = 0.0
         self._start = 0.0
         self._started: float | None = None
-        self._events: list[tuple[float, int, int, int]] = []  # (offset, status, pitch, channel), in order
+        self._events: list[tuple[float, int, int, int, int, int]] = []  # (offset, kind, value, ch, vel, ctrl)
         self._cursor = 0  # the first event still to be sent
         self._sounding: dict[tuple[int, int], int] = {}  # (channel, pitch) -> note-ons still owed an off
+        self._bends: dict[int, int] = {}  # last bend value sent per channel, for center reset on stop
+        self._pedals: dict[int, int] = {}  # last sustain CC64 value sent per channel, for release on stop
         self._previews: dict[int, QTimer] = {}
         self._preview_sounding: set[int] = set()  # pitches a preview has actually struck
         self._tick = QTimer(self)
@@ -158,7 +163,14 @@ class MidiPortOut(NotePlayer):
         self.stop()
         channels = tuple(channels) or (DEFAULT_CHANNEL,)
         self._notes = tuple(
-            (note[0], note[1], note[2], note[3] if len(note) > 3 else 0)
+            (
+                note[0],
+                note[1],
+                note[2],
+                note[3] if len(note) > 3 else 0,
+                min(127, max(1, int(note[4]))) if len(note) > 4 else self.velocity,
+                min(127, max(0, int(note[5]))) if len(note) > 5 else 0,
+            )
             for note in sorted(notes, key=lambda note: note[1])
         )
         self._speed = max(0.01, speed)
@@ -170,7 +182,9 @@ class MidiPortOut(NotePlayer):
 
     @property
     def duration(self) -> float:
-        return max((start + duration for _pitch, start, duration, _ch in self._notes), default=0.0)
+        notes_end = max((start + duration for _pitch, start, duration, *_rest in self._notes), default=0.0)
+        events_end = max((float(event.time) for event in self.events), default=0.0)
+        return max(notes_end, events_end)
 
     @property
     def position(self) -> float:
@@ -223,6 +237,15 @@ class MidiPortOut(NotePlayer):
         self._sounding.clear()
         for channel in tuple(self._programs):  # catches a voice the bookkeeping lost, which an exact sweep cannot
             self.port.send([CHANNEL_VOLUME[0] | channel, ALL_NOTES_OFF, 0])
+        # sustain pedal and pitch bend would otherwise stay held on the external synth after stop
+        for channel, value in self._pedals.items():
+            if value:
+                self.port.send([CONTROL_CHANGE | channel, 64, 0])
+        for channel, value in self._bends.items():
+            if value:
+                self.port.send([PITCHWHEEL | channel, 0, 64])  # 8192 center = (0, 64) little-endian
+        self._pedals.clear()
+        self._bends.clear()
         self._started = None
         self._start = 0.0
 
@@ -276,21 +299,44 @@ class MidiPortOut(NotePlayer):
         self._preview_sounding.discard(pitch)
         self._send(NOTE_OFF, pitch, 0)
 
-    def _timeline(self) -> list[tuple[float, int, int, int]]:
-        """Every note event of the program as an offset into the run that is starting, in order.
+    def _timeline(self) -> list[tuple[float, int, int, int, int, int]]:
+        """Every scheduled event as `(offset, kind, value, channel, velocity, control)`.
 
-        At one tick the previous note's off goes before the next note's on; rounding to the
-        microsecond makes a start+duration that lost a bit against the next start count as one tick.
+        Order at one tick: controller/program/bend events first in their source order (bank/RPN),
+        then note-offs, then note-ons. CC7 stays with the channel-volume mixer rather than fighting
+        the user's gain slider.
         """
-        events: list[tuple[float, int, int, int]] = []
-        for pitch, start, duration, channel in self._notes:
+        scheduled: list[tuple] = []  # (offset, priority, kind, value, channel, velocity, control, seq)
+        kinds = {"pitchwheel": PITCHWHEEL, "control_change": CONTROL_CHANGE, "program_change": PROGRAM_CHANGE}
+        prior_state: dict[tuple[int, str, int], tuple] = {}  # latest state set before the cursor
+        seq = 0
+        for event in self.events:
+            if event.type not in kinds or (event.type == "control_change" and event.control == 7):
+                continue  # CC7 belongs to _send_volume / gain
+            control = event.control if event.type == "control_change" else 0
+            if event.time < self._start:
+                prior_state[(event.channel, event.type, control)] = (event.value, seq)
+            else:
+                # a negative delay pushes tick-0 bank/program/bend negative: run them on frame 0
+                offset = max(0.0, (event.time - self._start) / self._speed + self._delay)
+                scheduled.append((offset, 0, kinds[event.type], event.value, event.channel, 0, control, seq))
+            seq += 1
+        # starting mid-song restores the latest program, expression, bank and bend already in effect
+        for key, (value, _order) in sorted(prior_state.items(), key=lambda item: item[1][1]):
+            channel, event_type, control = key
+            scheduled.append((0.0, 0, kinds[event_type], value, channel, 0, control, seq))
+            seq += 1
+        for pitch, start, duration, channel, velocity, release_velocity in self._notes:
             end = (start + duration - self._start) / self._speed + self._delay
             if start < self._start or end <= 0:  # a note the cursor has passed is never struck again
                 continue
             begin = max(0.0, (start - self._start) / self._speed + self._delay)
-            events.append((begin, NOTE_ON, pitch, channel))
-            events.append((end, NOTE_OFF, pitch, channel))
-        return sorted(events, key=lambda event: (round(event[0], 6), event[1]))
+            scheduled.append((begin, 2, NOTE_ON, pitch, channel, velocity, 0, seq))
+            seq += 1
+            scheduled.append((end, 1, NOTE_OFF, pitch, channel, release_velocity, 0, seq))
+            seq += 1
+        scheduled.sort(key=lambda item: (round(item[0], 6), item[1], item[7]))
+        return [(offset, kind, value, ch, vel, ctrl) for offset, _p, kind, value, ch, vel, ctrl, _s in scheduled]
 
     def _advance(self) -> None:
         """Send what the run has reached; the tick is only a clock, so a late one catches up here."""
@@ -299,9 +345,20 @@ class MidiPortOut(NotePlayer):
             return
         elapsed = time.monotonic() - self._started
         while self._cursor < len(self._events) and self._events[self._cursor][0] <= elapsed:
-            _offset, kind, pitch, channel = self._events[self._cursor]
+            _offset, kind, value, channel, velocity, control = self._events[self._cursor]
             self._cursor += 1
-            self._send(kind, pitch, self.velocity if kind == NOTE_ON else 0, channel)
+            if kind in (NOTE_ON, NOTE_OFF):
+                self._send(kind, value, velocity, channel)
+            elif kind == CONTROL_CHANGE:
+                self.port.send([CONTROL_CHANGE | channel, control, value])
+                if control == 64:
+                    self._pedals[channel] = value
+            elif kind == PROGRAM_CHANGE:
+                self.port.send([PROGRAM_CHANGE | channel, value])
+            elif kind == PITCHWHEEL:
+                bend = max(0, min(16383, int(value) + 8192))
+                self.port.send([PITCHWHEEL | channel, bend & 0x7F, (bend >> 7) & 0x7F])
+                self._bends[channel] = int(value)
         # a negative delay never lets the run end sooner than the notes it still has to send
         if elapsed >= (self.duration - self._start) / self._speed + max(0.0, self._delay):
             self._tick.stop()

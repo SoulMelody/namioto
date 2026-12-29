@@ -47,6 +47,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
@@ -458,6 +459,7 @@ class MainWindow(QMainWindow):
         self.view.bpm = self.transport.bpm.value()
 
         self.view.notes_changed.connect(self._update_status)
+        self.view.tempo_changed.connect(self._sync_bpm_widget)
         self.view.notes_changed.connect(self._mark_dirty)
         self.view.channels_changed.connect(self._on_channels_changed)
         self.view.active_channel_changed.connect(self._on_active_channel_changed)
@@ -607,6 +609,7 @@ class MainWindow(QMainWindow):
             self.view.clear_notes()
             self.view.set_channels([Channel(channel=0)])
             self.view.set_meter_map(MeterMap.single())
+            self.view.midi_events, self.view.midi_tracks, self.view.midi_ppq = (), (), 0
             self.view.set_markers(())
             self.view.set_spectrum(None)
             self.view.undo_stack.clear()
@@ -911,6 +914,8 @@ class MainWindow(QMainWindow):
                 self.view.to_seconds(note.start),
                 self.view.length_to_seconds(note.duration, note.start),
                 note.channel,
+                note.note.velocity,
+                note.note.release_velocity,
             )
             for note in self.view.notes()
             if note.channel in audible
@@ -925,6 +930,8 @@ class MainWindow(QMainWindow):
     def _send_program(self) -> None:
         """Hand the current notes and their channels to the player, as playback speed leaves them."""
         notes, programs = self._program()
+        sounding = {channel for channel, _program, _volume in programs}
+        self.player.events = tuple(event for event in self.view.midi_events if event.channel in sounding)
         self.player.delay_ms = self.settings.midi.playback_delay_ms
         self.player.set_program(notes, self.transport.speed.value(), programs)
 
@@ -1138,6 +1145,7 @@ class MainWindow(QMainWindow):
             self._clear_audio()
             self.view.set_tempo(TempoMap.single(self.project_settings.tempo.bpm), keep_notes=False)
             self.view.set_meter_map(MeterMap.single())
+            self.view.midi_events, self.view.midi_tracks, self.view.midi_ppq = (), (), 0
             self.view.set_markers(())
             self.view.set_channels((Channel(channel=0),))
             self.view.clear_notes()
@@ -1172,6 +1180,9 @@ class MainWindow(QMainWindow):
             self.view.set_markers(opened.markers)
             missing = self._open_audio(project.resolve_audio(self.project_path, opened.audio))
             self.view.set_channels(opened.channels)
+            self.view.midi_events = opened.midi_events
+            self.view.midi_tracks = opened.midi_tracks
+            self.view.midi_ppq = opened.ppq
             loaded = (
                 (
                     note.pitch,
@@ -1180,11 +1191,22 @@ class MainWindow(QMainWindow):
                     note.channel,
                     note.id,
                     note.lyric,
+                    note.velocity,
+                    note.release_velocity,
+                    note.track,
                 )
                 for note in opened.notes
             )
             self.view.set_notes(loaded, opened.next_id)
-            self._apply_project_settings()  # the bars, the zoom and the player take the document's values
+            # seeding the BPM bar must not emit valueChanged into `view.bpm`, which would rescale
+            # an exact imported tempo map down to the spin box's one-decimal display value
+            previous_block = self.transport.bpm.blockSignals(True)
+            try:
+                self._apply_project_settings()  # bars, zoom and player take the document's values
+                self._sync_bpm_widget()
+            finally:
+                self.transport.bpm.blockSignals(previous_block)
+            self.view.set_tempo(opened.tempo_map, keep_notes=False)
             self.view.undo_stack.clear()  # another document starts its history over
         finally:
             self._loading = False
@@ -1209,6 +1231,9 @@ class MainWindow(QMainWindow):
                     note.channel,
                     note.id,
                     lyric=note.note.lyric,
+                    velocity=note.note.velocity,
+                    release_velocity=note.note.release_velocity,
+                    track=note.note.track,
                 )
                 for note in self.view.notes()
             )
@@ -1222,6 +1247,9 @@ class MainWindow(QMainWindow):
             tempo_map=self.view.tempo,
             meter_map=self.view.meter_map,
             markers=self.view.markers,
+            midi_events=self.view.midi_events,
+            midi_tracks=self.view.midi_tracks,
+            ppq=self.view.midi_ppq,
         )
         try:
             project.save(payload, target)
@@ -1284,28 +1312,43 @@ class MainWindow(QMainWindow):
     def apply_midi(self, imported, mode: str = "replace", mapping=()) -> None:
         """Put an imported MIDI into the running session, as the import dialog decided."""
         self._loading = True
+        text = "Merge MIDI" if mode == "merge" else "Import MIDI"
         try:
-            if mode == "merge":
-                self._merge_midi(imported, mapping)
-            else:
-                # the file's own tempo map becomes the grid's, before the notes are placed on it
-                self.view.set_tempo(imported.tempo_map, keep_notes=False)
-                self.transport.bpm.setValue(imported.tempo_map.bpm)
-                self.view.replace(
-                    imported.channels,
-                    [
-                        (
-                            note.pitch,
-                            self.view.to_beats(note.start),
-                            self.view.to_beats(note.start + note.duration) - self.view.to_beats(note.start),
-                            note.channel,
-                            0,
-                            note.lyric,
-                        )
-                        for note in imported.notes
-                    ],
-                    "Import MIDI",
-                )
+            # one transaction: tempo, meter, markers, notes and pass-through MIDI data undo together
+            with self.view.transaction(text):
+                if mode == "merge":
+                    self._merge_midi(imported, mapping)
+                else:
+                    # the file's own tempo map becomes the grid's, before the notes are placed on it
+                    self.view.set_tempo(imported.tempo_map, keep_notes=False)
+                    previous_block = self.transport.bpm.blockSignals(True)
+                    try:
+                        self.transport.bpm.setValue(imported.tempo_map.bpm)
+                    finally:
+                        self.transport.bpm.blockSignals(previous_block)
+                    self.view.set_meter_map(imported.meter_map)
+                    self.view.set_markers(imported.markers)
+                    self.view.midi_events = imported.events
+                    self.view.midi_tracks = imported.tracks
+                    self.view.midi_ppq = imported.ppq
+                    self.view.replace(
+                        imported.channels,
+                        [
+                            (
+                                note.pitch,
+                                self.view.to_beats(note.start),
+                                self.view.to_beats(note.start + note.duration) - self.view.to_beats(note.start),
+                                note.channel,
+                                0,
+                                note.lyric,
+                                note.velocity,
+                                note.release_velocity,
+                                note.track,
+                            )
+                            for note in imported.notes
+                        ],
+                        text,
+                    )
         finally:
             self._loading = False
         self._mark_dirty()
@@ -1321,10 +1364,12 @@ class MainWindow(QMainWindow):
         channels = {channel.channel: channel for channel in self.view.channels}
         carried = {note.channel for note in self.view.notes()}
         landing: dict[int, int] = {}
+        occupied_targets: set[int] = set()
         for source, wanted in enumerate(imported.channels):
             target = mapping[source]
             if target >= 0 and target in carried:
                 landing[wanted.channel] = target
+                occupied_targets.add(target)  # an occupied target keeps its own initial program/CC7
                 continue
             place = target
             if place < 0:
@@ -1337,7 +1382,17 @@ class MainWindow(QMainWindow):
             )
             landing[wanted.channel] = place
         kept = [
-            (note.pitch, note.start, note.duration, note.channel, note.id, note.note.lyric)
+            (
+                note.pitch,
+                note.start,
+                note.duration,
+                note.channel,
+                note.id,
+                note.note.lyric,
+                note.note.velocity,
+                note.note.release_velocity,
+                note.note.track,
+            )
             for note in self.view.notes()
         ]
         arriving = [
@@ -1348,12 +1403,30 @@ class MainWindow(QMainWindow):
                 landing[note.channel],
                 0,
                 note.lyric,
+                note.velocity,
+                note.release_velocity,
+                -1,  # merged notes join a target channel's existing track on export
             )
             for note in imported.notes
         ]
+        moved_events = tuple(
+            event._replace(channel=landing.get(event.channel, event.channel), track=-1, seq=-1)
+            for event in imported.events
+            if not (
+                landing.get(event.channel, event.channel) in occupied_targets
+                and event.time <= 1e-6
+                and (event.type == "program_change" or (event.type == "control_change" and event.control == 7))
+            )
+        )
+        self.view.midi_events = (*self.view.midi_events, *moved_events)
         self.view.replace(channels.values(), kept + arriving, "Merge MIDI")
 
-    def _midi_export(self) -> dict:
+    def _midi_export(self, preset: str | None = None) -> dict:
+        chosen = preset or getattr(self.settings.midi, "export_preset", None)
+        if chosen not in midi.PRESETS:
+            chosen = "wavetone" if self.settings.midi.wavetone else "standard"
+        elif preset is None and chosen == "wavetone" and not self.settings.midi.wavetone:
+            chosen = "standard"  # turning WaveTone compatibility off drops the lead-in
         notes = tuple(
             project.Note(
                 self.view.to_seconds(note.start),
@@ -1361,6 +1434,9 @@ class MainWindow(QMainWindow):
                 note.pitch,
                 note.channel,
                 lyric=note.note.lyric,
+                velocity=note.note.velocity,
+                release_velocity=note.note.release_velocity,
+                track=note.note.track,
             )
             for note in self.view.notes()
         )
@@ -1368,13 +1444,18 @@ class MainWindow(QMainWindow):
             "channels": tuple(self.view.channels),
             "notes": notes,
             "tempo": self.view.tempo,
-            "wavetone": self.settings.midi.wavetone,
+            "wavetone": chosen == "wavetone",
             "meter_map": self.view.meter_map,
+            "preset": chosen,
+            "events": self.view.midi_events,
+            "tracks": self.view.midi_tracks,
+            "markers": tuple(self.view.markers),
+            "ppq": self.view.midi_ppq or midi.PPQ,
         }
 
-    def export_midi(self, path: str | Path) -> bool:
+    def export_midi(self, path: str | Path, preset: str | None = None) -> bool:
         """Write every channel out as MIDI, on the project's own tempo."""
-        exported = self._midi_export()
+        exported = self._midi_export(preset)
         try:
             midi.write(path, **exported)
         except OSError as error:
@@ -1483,7 +1564,17 @@ class MainWindow(QMainWindow):
         if not any(channel.channel == 0 for channel in channels):
             channels.append(Channel(name="GAME", channel=0))
         kept = [
-            (note.pitch, note.start, note.duration, note.channel, note.id, note.note.lyric)
+            (
+                note.pitch,
+                note.start,
+                note.duration,
+                note.channel,
+                note.id,
+                note.note.lyric,
+                note.note.velocity,
+                note.note.release_velocity,
+                note.note.track,
+            )
             for note in self.view.notes()
             if note.channel != 0
         ]
@@ -1501,8 +1592,18 @@ class MainWindow(QMainWindow):
         from namioto.channels import free_channel
 
         channels = list(self.view.channels)
-        notes = [
-            (note.pitch, note.start, note.duration, note.channel, note.id, note.note.lyric)
+        notes: list[tuple] = [
+            (
+                note.pitch,
+                note.start,
+                note.duration,
+                note.channel,
+                note.id,
+                note.note.lyric,
+                note.note.velocity,
+                note.note.release_velocity,
+                note.note.track,
+            )
             for note in self.view.notes()
         ]
         placed = 0
@@ -1917,8 +2018,18 @@ class MainWindow(QMainWindow):
         self.view.snap = self._snap_value()
 
     def _on_bpm_changed(self, *_args) -> None:
+        if self._seeding or self._loading:
+            return  # programmatic seeding or loading only displays a tempo; it never rewrites the map
         self.transport.suggestion.hide()  # a tempo the user typed wins over the suggestion
         self.view.bpm = self.transport.bpm.value()
+
+    def _sync_bpm_widget(self) -> None:
+        """Show the view's tempo on the BPM bar without emitting a valueChanged back into the map."""
+        previous = self.transport.bpm.blockSignals(True)
+        try:
+            self.transport.bpm.setValue(self.view.tempo.bpm)
+        finally:
+            self.transport.bpm.blockSignals(previous)
 
     def _on_grid_offset_changed(self, *_args) -> None:
         """The offset only slides the drawn grid; the playhead and the notes keep their timestamps."""
@@ -2519,7 +2630,7 @@ class MainWindow(QMainWindow):
 
 
 class MeterDialog(QDialog):
-    """The score's meter changes, edited as rows of `(beat, beats_per_bar, bar_offset)`.
+    """The score's meter changes, edited as rows of `(beat, numerator, denominator, bar_offset)`.
 
     A `MeterMap` normalises itself - sorted, one point per beat, a point on beat 0 - so the dialog
     does not sort or dedupe: it hands its rows over and the map decides. Same division as the
@@ -2530,16 +2641,18 @@ class MeterDialog(QDialog):
     after a change.
     """
 
+    DENOMINATORS = (1, 2, 4, 8, 16, 32, 64)
+
     def __init__(self, meter: MeterMap, parent=None):
         super().__init__(parent)
         self.setWindowTitle(i18n.tr("Meter"))
-        self._rows: list[tuple[QWidget, QDoubleSpinBox, QDoubleSpinBox, QSpinBox]] = []
+        self._rows: list[tuple[QWidget, QDoubleSpinBox, QSpinBox, QComboBox, QSpinBox]] = []
         self._rows_layout = QVBoxLayout()
         for point in meter.points:
-            self._append(point.beat, point.beats_per_bar, point.bar_offset)
+            self._append(point.beat, point.numerator, point.denominator, point.bar_offset)
 
         add = QPushButton(i18n.tr("Add a meter change"))
-        add.clicked.connect(lambda: self._append(0.0, 4.0, 1))
+        add.clicked.connect(lambda: self._append(0.0, 4, 4, 1))
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, parent=self
         )
@@ -2547,12 +2660,12 @@ class MeterDialog(QDialog):
         buttons.rejected.connect(self.reject)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(_label("Meter changes: the beat each takes effect on, its beats per bar, and the bar number"))
+        layout.addWidget(_label("Meter changes: the beat each takes effect on, numerator and denominator, and the bar"))
         layout.addLayout(self._rows_layout)
         layout.addWidget(add)
         layout.addWidget(buttons)
 
-    def _append(self, beat: float, beats_per_bar: float, bar_offset: int) -> None:
+    def _append(self, beat: float, numerator: int = 4, denominator: int = 4, bar_offset: int = 1) -> None:
         row = QWidget()
         line = QHBoxLayout(row)
         line.setContentsMargins(0, 0, 0, 0)
@@ -2560,10 +2673,14 @@ class MeterDialog(QDialog):
         beat_box.setRange(0.0, 99999.0)
         beat_box.setDecimals(4)
         beat_box.setValue(beat)
-        beats_box = QDoubleSpinBox(row)
-        beats_box.setRange(0.25, 32.0)
-        beats_box.setDecimals(2)
-        beats_box.setValue(beats_per_bar)
+        num_box = QSpinBox(row)
+        num_box.setRange(1, 64)
+        num_box.setValue(int(numerator))
+        den_box = QComboBox(row)
+        den_box.addItems([str(value) for value in self.DENOMINATORS])
+        if int(denominator) not in self.DENOMINATORS:
+            den_box.addItem(str(int(denominator)))
+        den_box.setCurrentText(str(int(denominator)))
         offset_box = QSpinBox(row)
         offset_box.setRange(1, 9999)
         offset_box.setValue(bar_offset)
@@ -2572,19 +2689,21 @@ class MeterDialog(QDialog):
         for widget in (
             _label("Beat"),
             beat_box,
-            _label("Beats/bar"),
-            beats_box,
+            _label("Numerator"),
+            num_box,
+            _label("/"),
+            den_box,
             _label("Bar"),
             offset_box,
             remove,
         ):
             line.addWidget(widget)
         self._rows_layout.addWidget(row)
-        self._rows.append((row, beat_box, beats_box, offset_box))
+        self._rows.append((row, beat_box, num_box, den_box, offset_box))
 
     def _remove(self, row: QWidget) -> None:
-        for index, (widget, _beat, _beats, _offset) in enumerate(self._rows):
-            if widget is not row:
+        for index, entry in enumerate(self._rows):
+            if entry[0] is not row:
                 continue
             self._rows.pop(index)
             self._rows_layout.removeWidget(row)
@@ -2594,7 +2713,10 @@ class MeterDialog(QDialog):
     def meter_map(self) -> MeterMap:
         """The rows as a map: one point on beat 0 is added or kept by `MeterMap` itself."""
         return MeterMap(
-            tuple(MeterPoint(beat.value(), beats.value(), offset.value()) for _row, beat, beats, offset in self._rows)
+            tuple(
+                MeterPoint(beat.value(), num.value(), int(den.currentText()), offset.value())
+                for _row, beat, num, den, offset in self._rows
+            )
         )
 
 

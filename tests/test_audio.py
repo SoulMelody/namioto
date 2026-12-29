@@ -296,3 +296,44 @@ def test_clicking_a_sounding_preview_again_releases_it_first(pump) -> None:
         [NOTE_ON, 60, VELOCITY],
         [NOTE_OFF, 60, 0],
     ]
+
+
+def test_playback_uses_per_note_velocities_and_release_velocities(pump) -> None:
+    port = FakePort()
+    player = MidiPortOut(port)
+    player.set_program([(60, 0.0, 0.2, 0, 45, 17), (64, 0.0, 0.2, 0)], 1.0, ((0, 0, 100),))
+    port.messages.clear()
+    player.play()
+    pump(0.3)
+
+    assert note_messages(port) == [[NOTE_ON, 60, 45], [NOTE_ON, 64, VELOCITY], [NOTE_OFF, 60, 17], [NOTE_OFF, 64, 0]]
+
+
+def test_playback_sends_bend_and_cc_in_source_order_before_notes(pump) -> None:
+    from namioto.project import MidiEvent
+
+    port = FakePort()
+    player = MidiPortOut(port)
+    player.events = (
+        MidiEvent(0.0, "control_change", 0, value=0, control=101),
+        MidiEvent(0.0, "control_change", 0, value=0, control=100),
+        MidiEvent(0.0, "control_change", 0, value=50, control=7),  # CC7 stays with the mixer
+        MidiEvent(0.05, "pitchwheel", 0, value=-8192),
+        MidiEvent(0.1, "control_change", 0, value=12, control=6),
+    )
+    player.set_program([(60, 0.05, 0.2, 0, 70, 0)], 1.0, ((0, 0, 100),))
+    port.messages.clear()
+    player.play()
+    pump(0.35)
+    player.stop()
+
+    non_cc_volume = [m for m in port.messages if not ((m[0] & 0xF0) == 0xB0 and m[1] in (7, 123))]
+    assert non_cc_volume == [
+        [0xB0, 101, 0],
+        [0xB0, 100, 0],
+        [0xE0, 0, 0],  # -8192 -> 14-bit 0x0000, sent right before the note at 0.05
+        [NOTE_ON, 60, 70],
+        [0xB0, 6, 12],
+        [NOTE_OFF, 60, 0],
+        [0xE0, 0, 64],  # stop() centers the pitch bend that was still off center
+    ]

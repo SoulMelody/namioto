@@ -445,3 +445,87 @@ def test_the_export_button_writes_a_midi_file(own_window, monkeypatch, tmp_path)
     target = tmp_path / "exported.mid"  # the export adds its own suffix
     assert [note.pitch for note in midi.read(target, wavetone=True).notes] == [60]
     assert own_window.project_path is None  # an export leaves the document where it was
+
+
+def test_gui_import_project_round_trip_and_daw_export_keep_midi_fidelity(midi_window, tmp_path) -> None:
+    from test_midi import build_rich_midi
+
+    source = tmp_path / "source.mid"
+    build_rich_midi(source)
+    midi_window.settings.midi.wavetone = False
+
+    assert midi_window.import_midi(source) is True  # window starts with no notes: no dialog
+    assert len(midi_window.view.channels) == 11
+    assert len(midi_window.view.notes()) == 88
+    velocities = {item.note.velocity for item in midi_window.view.notes()}
+    assert len(velocities) == 78 or len(velocities) >= 40
+    assert midi_window.view.midi_ppq == 960
+    assert len(midi_window.view.midi_tracks) == 12
+    assert len(midi_window.view.markers) == 21
+    meter = midi_window.view.meter_map
+    assert [(point.beat, point.beats_per_bar) for point in meter.points] == [(0.0, 2.0), (4.0, 4.0)]
+
+    # a real velocity edit undone and redone keeps velocities in the document snapshots
+    rows = [
+        (n.pitch, n.start, n.duration, n.channel, n.id, n.note.lyric, 99, n.note.release_velocity, n.note.track)
+        for n in midi_window.view.notes()
+    ]
+    midi_window.view.set_notes(rows)
+    assert {n.note.velocity for n in midi_window.view.notes()} == {99}
+    midi_window.view.undo()
+    assert {n.note.velocity for n in midi_window.view.notes()} == velocities
+    midi_window.view.redo()
+    assert {n.note.velocity for n in midi_window.view.notes()} == {99}
+    midi_window.view.undo()
+
+    saved = tmp_path / "project.nto"
+    assert midi_window.save_project(saved) is True
+    assert midi_window.load_project(saved) is True
+    assert midi_window.view.midi_ppq == 960
+    assert {item.note.velocity for item in midi_window.view.notes()} == velocities
+
+    out = tmp_path / "exported.mid"
+    assert midi_window.export_midi(out, preset="daw") is True
+    exported = mido.MidiFile(out)
+    assert exported.ticks_per_beat == 960
+    assert len(exported.tracks) == 12
+    assert sum(1 for track in exported.tracks for msg in track if msg.type == "pitchwheel") == 220
+    assert sum(1 for track in exported.tracks for msg in track if msg.type == "marker") == 21
+
+
+def test_gui_exports_editor_meter_map_with_numerator_and_denominator(own_window) -> None:
+    from namioto.meter_map import MeterMap, MeterPoint
+
+    own_window.view.set_meter_map(
+        MeterMap((MeterPoint(0.0, 2, 4, 1), MeterPoint(2.0, 6, 8, 1), MeterPoint(4.0, 3, 4, 1)))
+    )
+    fields = own_window._midi_export()
+    fields["wavetone"] = False
+    smf = mido.MidiFile(file=io.BytesIO(midi.to_bytes(**fields)))
+    changes = []
+    for track in smf.tracks:
+        tick = 0
+        for msg in track:
+            tick += msg.time
+            if msg.type == "time_signature":
+                changes.append((tick / smf.ticks_per_beat, msg.numerator, msg.denominator))
+    assert changes == [(0, 2, 4), (2, 6, 8), (4, 3, 4)]
+
+
+def test_send_program_hands_note_velocities_and_audible_events_to_the_player(midi_window, monkeypatch) -> None:
+    from namioto.project import MidiEvent
+
+    from .helpers import FakeOutput
+
+    fake = FakeOutput()
+    monkeypatch.setattr(midi_window, "player", fake)
+    midi_window.view.set_channels((Channel(channel=0), Channel(channel=1, mute=True)))
+    midi_window.view.set_notes([(60, 0.0, 1.0, 0, 0, "", 42, 9), (64, 0.0, 1.0, 1, 0, "", 80, 0)])
+    midi_window.view.midi_events = (
+        MidiEvent(0.0, "pitchwheel", 0, value=-100),
+        MidiEvent(0.0, "pitchwheel", 1, value=300),  # on muted channel 1
+    )
+    midi_window._send_program()
+
+    assert fake.programs[-1][0][0] == (60, 0.0, 0.5, 0, 42, 9)
+    assert [event.channel for event in fake.events] == [0]

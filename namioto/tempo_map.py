@@ -21,7 +21,7 @@ from dataclasses import dataclass
 DEFAULT_BPM = 120.0
 MIN_BPM = 1.0
 MAX_BPM = 1000.0
-DECIMALS = 4
+DECIMALS = 7  # 1e-7 BPM keeps a microsecond tempo integer exact through bpm2tempo()
 
 
 @dataclass(frozen=True, order=True)

@@ -276,7 +276,7 @@ def paste_track(clip: TrackClip, target_index: int, channels, notes) -> tuple[li
     document hands the newcomers fresh ones where the two would collide.
     """
     settings = replace(clip.channel, channel=target_index)
-    pasted = [replace(note, channel=target_index) for note in clip.notes]
+    pasted = [replace(note, channel=target_index, track=-1, seq=()) for note in clip.notes]
     return _with_channel(channels, settings), [*notes, *pasted]
 
 

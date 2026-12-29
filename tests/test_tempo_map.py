@@ -95,3 +95,11 @@ def test_pairs_round_trip_and_junk_is_skipped() -> None:
     assert TempoMap.from_pairs([[0, 100]]) == TempoMap.single(100.0)
     assert TempoMap.from_pairs([[0], "junk", [2, 3, 4]]) == TempoMap.single(DEFAULT_BPM)
     assert TempoMap.from_pairs(None).is_single
+
+
+def test_microsecond_tempos_round_trip_through_bpm_without_drift() -> None:
+    import mido
+
+    for micros in range(300000, 900000, 97):
+        map_ = TempoMap.single(mido.tempo2bpm(micros))
+        assert mido.bpm2tempo(map_.bpm) == micros

@@ -6,8 +6,9 @@ file read it, and nothing here knows about a widget or a scene. Notes are timed 
 the roll works in; the seconds a file or the audio uses are a conversion at that boundary, not a
 second home for the data.
 
-`MIN_DURATION` (a 64th note) is the floor this model keeps, so only a file may bring a note shorter
-than that. `OVERLAP_SLACK` is the resolution below which two notes of one voice count as touching.
+`MIN_DURATION` (a 64th note) and the piano's `PITCH_MIN..PITCH_MAX` govern notes drawn by hand;
+the `Note` object itself only clamps to MIDI's physical range so imported short or extreme notes
+survive untouched. `OVERLAP_SLACK` is the resolution below which two notes count as touching.
 """
 
 from __future__ import annotations
@@ -17,10 +18,13 @@ from dataclasses import dataclass, replace
 from namioto.channels import CHANNEL_COUNT, Channel, arranged
 from namioto.channels import set_field as channel_set_field
 
-PITCH_MIN = 21
+PITCH_MIN = 21  # visible piano range, and the limits interactive drawing uses
 PITCH_MAX = 108
 PITCH_COUNT = PITCH_MAX - PITCH_MIN + 1
-MIN_DURATION = 0.0625
+MIN_DURATION = 0.0625  # floor for notes drawn by hand; imported files may hold shorter notes
+STORED_PITCH_MIN = 0  # what the model itself keeps: any MIDI pitch and a positive duration
+STORED_PITCH_MAX = 127
+STORED_MIN_DURATION = 1e-6
 # A project keeps its times in seconds rounded to a tenth of a millisecond; at the fastest tempo
 # (300 bpm) that lets a note drift half a thousandth of a beat off the grid, its start and its end
 # alike. An exact overlap test then refuses an edit the grid calls legal, so anything under this is
@@ -45,25 +49,37 @@ class Note:
     channel: int = 0
     id: int = 0
     lyric: str = ""
+    velocity: int = 100
+    release_velocity: int = 0
+    track: int = -1
+    seq: tuple = ()
 
     def __post_init__(self) -> None:
-        self.pitch = min(PITCH_MAX, max(PITCH_MIN, int(self.pitch)))
+        self.pitch = min(STORED_PITCH_MAX, max(STORED_PITCH_MIN, int(self.pitch)))
         self.start = max(0.0, float(self.start))
-        self.duration = max(MIN_DURATION, float(self.duration))
+        self.duration = max(STORED_MIN_DURATION, float(self.duration))
         self.channel = min(CHANNEL_COUNT - 1, max(0, int(self.channel)))
         self.id = max(0, int(self.id))
         self.lyric = str(self.lyric or "")
+        self.velocity = min(127, max(1, int(self.velocity)))
+        self.release_velocity = min(127, max(0, int(self.release_velocity)))
+        self.track = int(self.track) if int(self.track) >= 0 else -1
+        self.seq = (
+            (int(self.seq[0]), int(self.seq[1])) if isinstance(self.seq, (tuple, list)) and len(self.seq) == 2 else ()
+        )
 
     @property
     def end(self) -> float:
         return self.start + self.duration
 
     def set_duration(self, duration: float) -> None:
-        self.duration = max(MIN_DURATION, float(duration))
+        self.duration = max(STORED_MIN_DURATION, float(duration))
+        self.seq = ()  # an edited note uses the default order at its new position
 
     def set_range(self, start: float, pitch: int) -> None:
         self.start = max(0.0, float(start))
-        self.pitch = min(PITCH_MAX, max(PITCH_MIN, int(pitch)))
+        self.pitch = min(STORED_PITCH_MAX, max(STORED_PITCH_MIN, int(pitch)))
+        self.seq = ()
 
 
 class Document:

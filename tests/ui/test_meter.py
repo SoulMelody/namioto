@@ -15,7 +15,7 @@ from namioto.ui.app import MeterDialog
 
 
 def test_the_dialog_starts_from_the_map_in_force(own_window) -> None:
-    meter = MeterMap((MeterPoint(0.0, 4.0, 1), MeterPoint(8.0, 3.0, 1)))
+    meter = MeterMap((MeterPoint(0.0, 4, 4, 1), MeterPoint(8.0, 6, 8, 1)))
     dialog = MeterDialog(meter, own_window)
 
     assert dialog.meter_map() == meter
@@ -24,24 +24,27 @@ def test_the_dialog_starts_from_the_map_in_force(own_window) -> None:
 
 def test_an_added_row_reaches_the_map(own_window) -> None:
     dialog = MeterDialog(MeterMap.single(), own_window)
-    dialog._append(20.0, 6.0, 7)
+    dialog._append(20.0, 7, 8, 7)
+    _row, _beat, num_box, den_box, _offset = dialog._rows[-1]
+    num_box.setValue(9)
+    den_box.setCurrentText("8")
 
     points = dialog.meter_map().points
-    assert points[-1] == MeterPoint(20.0, 6.0, 7)
+    assert points[-1] == MeterPoint(20.0, 9, 8, 7)
     dialog.deleteLater()
 
 
 def test_a_removed_row_leaves_the_map(own_window) -> None:
-    dialog = MeterDialog(MeterMap((MeterPoint(0.0, 4.0, 1), MeterPoint(8.0, 3.0, 1))), own_window)
+    dialog = MeterDialog(MeterMap((MeterPoint(0.0, 4, 4, 1), MeterPoint(8.0, 3, 4, 1))), own_window)
     dialog._remove(dialog._rows[1][0])
 
-    assert dialog.meter_map().points == (MeterPoint(0.0, 4.0, 1),)
+    assert dialog.meter_map().points == (MeterPoint(0.0, 4, 4, 1),)
     dialog.deleteLater()
 
 
 def test_applying_a_new_map_marks_the_project_dirty(own_window, monkeypatch, tmp_path) -> None:
     """A meter is song data, unlike the A-B loop: it lands in the project file, so it is an edit."""
-    changed = MeterMap((MeterPoint(0.0, 3.0, 1),))
+    changed = MeterMap((MeterPoint(0.0, 3, 4, 1),))
 
     class Stub:
         def __init__(self, meter, parent) -> None:

@@ -312,7 +312,7 @@ def test_a_preview_plays_the_note_and_releases_it(pump) -> None:
 def test_bar_lines_follow_the_meter_and_keep_the_numbers_consecutive() -> None:
     view = PianoRollView()
     view.resize(900, 500)
-    view.set_meter_map(MeterMap((MeterPoint(0.0, 4.0, 1), MeterPoint(8.0, 3.0, 1))))
+    view.set_meter_map(MeterMap((MeterPoint(0.0, 4, 4, 1), MeterPoint(8.0, 3, 4, 1))))
 
     lines = view.bar_lines(QRectF(0.0, 0.0, 40.0, 1.0))
 
@@ -324,7 +324,7 @@ def test_bar_lines_follow_the_meter_and_keep_the_numbers_consecutive() -> None:
 def test_the_grid_marks_bar_lines_on_the_meter_map_beats_not_a_uniform_stride() -> None:
     view = PianoRollView()
     view.resize(900, 500)
-    view.set_meter_map(MeterMap((MeterPoint(0.0, 4.0, 1), MeterPoint(8.0, 3.0, 1))))
+    view.set_meter_map(MeterMap((MeterPoint(0.0, 4, 4, 1), MeterPoint(8.0, 3, 4, 1))))
 
     lines = view.division_lines(QRectF(0.0, 0.0, 20.0, 1.0), MIN_GRID_SPACING)
     bars = [beat for beat, level in lines if level == 2]

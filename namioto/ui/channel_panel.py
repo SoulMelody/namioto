@@ -52,8 +52,22 @@ ACTIVE_BORDER = 2
 
 
 def _note_rows(notes) -> list[tuple]:
-    """Notes as the rows `PianoRollView.replace` takes: pitch, start, length, channel, id, lyric."""
-    return [(note.pitch, note.start, note.duration, note.channel, note.id, note.lyric) for note in notes]
+    """Notes as the rows `PianoRollView.replace` takes: pitch, start, length, channel, id, lyric, velocity."""
+    return [
+        (
+            note.pitch,
+            note.start,
+            note.duration,
+            note.channel,
+            note.id,
+            note.lyric,
+            note.velocity,
+            note.release_velocity,
+            note.track,
+            note.seq,
+        )
+        for note in notes
+    ]
 
 
 class _NameLabel(QLabel):
@@ -231,13 +245,17 @@ class _Card(QWidget):
             return
         view = self._panel.view
         channels, notes = paste_track(clip, self._number, view.channels, [item.note for item in view.notes()])
-        view.replace(channels, _note_rows(notes), tr("Paste track"))
+        with view.transaction(tr("Paste track")):
+            view.replace(channels, _note_rows(notes), tr("Paste track"))
+            view.set_channel_field(self._number, program=clip.channel.program, volume=clip.channel.volume)
 
     def _delete_track(self) -> None:
         """Empty this track as one step and keep its card: a channel number is always a place to draw."""
         view = self._panel.view
         channels, notes = delete_track(self._number, view.channels, [item.note for item in view.notes()])
-        view.replace(channels, _note_rows(notes), tr("Delete track"))
+        with view.transaction(tr("Delete track")):
+            view.replace(channels, _note_rows(notes), tr("Delete track"))
+            view.midi_events = tuple(event for event in view.midi_events if event.channel != self._number)
 
     def _toggle(self, field: str) -> None:
         channel = self._channel

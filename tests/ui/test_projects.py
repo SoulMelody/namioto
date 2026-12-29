@@ -464,7 +464,7 @@ def test_a_url_from_the_web_is_not_dropped_into_the_editor(own_window) -> None:
 
 
 def test_the_meter_and_the_bookmarks_go_through_the_window_and_back(own_window, tmp_path) -> None:
-    meter = MeterMap((MeterPoint(0.0, 4.0, 1), MeterPoint(8.0, 3.0, 1)))
+    meter = MeterMap((MeterPoint(0.0, 4, 4, 1), MeterPoint(8.0, 3, 4, 1)))
     own_window.view.set_meter_map(meter)
     own_window.view.set_markers((Marker(4.0, "Verse"), Marker(12.0, "Chorus")))
     path = tmp_path / "meter.nto"

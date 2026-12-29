@@ -19,19 +19,32 @@ at beat 0 with the default offset calls that bar 1.
 from __future__ import annotations
 
 from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 DEFAULT_BEATS_PER_BAR = 4.0
+DEFAULT_NUMERATOR = 4
+DEFAULT_DENOMINATOR = 4
 DECIMALS = 4
 
 
 @dataclass(frozen=True, order=True)
 class MeterPoint:
-    """A bar length that takes effect on a beat and holds until the next point."""
+    """A time signature `(numerator, denominator)` taking effect on quarter-note beat `beat`.
+
+    `numerator` and `denominator` are the time signature's own numbers (6 and 8 for 6/8), so
+    meters whose denominator is not a quarter note survive round trips unchanged. `beats_per_bar`
+    is derived in quarter-note beats for the grid's beat-space math.
+    """
 
     beat: float
-    beats_per_bar: float = DEFAULT_BEATS_PER_BAR
+    numerator: int = DEFAULT_NUMERATOR
+    denominator: int = DEFAULT_DENOMINATOR
     bar_offset: int = 1
+
+    @property
+    def beats_per_bar(self) -> float:
+        """Bar length in quarter-note beats, e.g. 3.0 for 6/8 and 2.0 for 2/4."""
+        return self.numerator * 4.0 / self.denominator
 
 
 @dataclass(frozen=True)
@@ -44,15 +57,20 @@ class MeterMap:
     """
 
     points: tuple[MeterPoint, ...] = (MeterPoint(0.0),)
+    _beats: tuple[float, ...] = field(init=False, repr=False, compare=False, default=())
+    _starts: tuple[int, ...] = field(init=False, repr=False, compare=False, default=())
 
     def __post_init__(self) -> None:
         points: list[MeterPoint] = []
         for point in sorted(self.points, key=lambda item: item.beat):
             beat = round(float(point.beat), DECIMALS)
-            beats = float(point.beats_per_bar)
-            if beats <= 0.0:
-                raise ValueError(f"beats_per_bar must be positive, got {point.beats_per_bar!r}")
-            normalised = MeterPoint(beat, beats, int(point.bar_offset))
+            numerator = int(point.numerator)
+            denominator = int(point.denominator)
+            if numerator <= 0:
+                raise ValueError(f"numerator must be positive, got {point.numerator!r}")
+            if denominator <= 0 or denominator & (denominator - 1):
+                raise ValueError(f"denominator must be a positive power of two, got {point.denominator!r}")
+            normalised = MeterPoint(beat, numerator, denominator, int(point.bar_offset))
             if points and beat == points[-1].beat:
                 points[-1] = normalised  # a later change on the same beat wins
             else:
@@ -60,7 +78,8 @@ class MeterMap:
         if not points:
             points = [MeterPoint(0.0)]
         if points[0].beat != 0.0:
-            points.insert(0, MeterPoint(0.0, points[0].beats_per_bar, points[0].bar_offset))
+            first = points[0]
+            points.insert(0, MeterPoint(0.0, first.numerator, first.denominator, first.bar_offset))
 
         starts = [points[0].bar_offset]
         for previous, current in zip(points, points[1:], strict=False):
@@ -73,27 +92,36 @@ class MeterMap:
     @classmethod
     def single(cls, beats_per_bar: float = DEFAULT_BEATS_PER_BAR, bar_offset: int = 1) -> MeterMap:
         """One meter for the whole score: what a project with no meter changes holds."""
-        return cls((MeterPoint(0.0, beats_per_bar, bar_offset),))
+        numerator, denominator = _ratio_from_beats(float(beats_per_bar))
+        return cls((MeterPoint(0.0, numerator, denominator, bar_offset),))
 
     @classmethod
     def from_pairs(cls, pairs) -> MeterMap:
-        """A map from `[[beat, beats_per_bar, bar_offset], ...]`, the shape the project file stores."""
+        """A map from `[[beat, numerator, denominator, bar_offset], ...]`.
+
+        Older project files wrote `[beat, beats_per_bar, bar_offset]` (or `[beat, beats_per_bar]`);
+        three- and two-element pairs are still read and converted to the nearest signature.
+        """
         points = []
         for pair in pairs or ():
             try:
-                beat, beats = pair[0], pair[1]
-                offset = pair[2] if len(pair) > 2 else 1
+                beat = float(pair[0])
+                if len(pair) >= 4:
+                    numerator, denominator, offset = int(pair[1]), int(pair[2]), int(pair[3])
+                else:
+                    numerator, denominator = _ratio_from_beats(float(pair[1]))
+                    offset = int(pair[2]) if len(pair) > 2 else 1
             except (TypeError, ValueError, IndexError):
                 continue
             try:
-                points.append(MeterPoint(float(beat), float(beats), int(offset)))
+                points.append(MeterPoint(beat, numerator, denominator, offset))
             except (TypeError, ValueError):
                 continue
         return cls(tuple(points))
 
     def to_pairs(self) -> list[list]:
-        """The points as `[[beat, beats_per_bar, bar_offset], ...]`, ready for the project file."""
-        return [[point.beat, point.beats_per_bar, point.bar_offset] for point in self.points]
+        """The points as `[[beat, numerator, denominator, bar_offset], ...]` for the project file."""
+        return [[point.beat, point.numerator, point.denominator, point.bar_offset] for point in self.points]
 
     @classmethod
     def from_dict(cls, data) -> MeterMap:
@@ -165,7 +193,7 @@ class MeterMap:
         """This map with a meter taking effect on `point.beat`, replacing one already there."""
         target = round(float(point.beat), DECIMALS)
         points = [item for item in self.points if item.beat != target]
-        points.append(MeterPoint(target, point.beats_per_bar, point.bar_offset))
+        points.append(MeterPoint(target, point.numerator, point.denominator, point.bar_offset))
         return MeterMap(tuple(points))
 
     def without(self, beat: float) -> MeterMap:
@@ -179,14 +207,17 @@ class MeterMap:
     def rescaled(self, ratio: float) -> MeterMap:
         """The whole map stretched by `ratio`, keeping every bar number where it was.
 
-        Only the beats move: a bar is still a bar, so `beats_per_bar` and `bar_offset` stay put and
-        the numbering a reader is used to survives a tempo change.
+        Only the beats move: a bar is still the same time signature, so `numerator`, `denominator`
+        and `bar_offset` stay put and the numbering a reader is used to survives a tempo change.
         """
         ratio = float(ratio)
         if ratio == 1.0:
             return self
         return MeterMap(
-            tuple(MeterPoint(point.beat * ratio, point.beats_per_bar, point.bar_offset) for point in self.points)
+            tuple(
+                MeterPoint(point.beat * ratio, point.numerator, point.denominator, point.bar_offset)
+                for point in self.points
+            )
         )
 
     def main(self, argv: list[str] | None = None) -> int:  # pragma: no cover - CLI convenience
@@ -201,6 +232,16 @@ class MeterMap:
         for bar in range(args.offset, args.offset + args.bars):
             print(f"{bar:4d}  beat {meter.beat_at(bar):8.3f}")
         return 0
+
+
+def _ratio_from_beats(beats_per_bar: float) -> tuple[int, int]:
+    """Convert legacy quarter-note bar lengths back to `(numerator, power-of-two denominator)`."""
+    for denominator in (4, 8, 2, 1, 16, 32, 64):
+        numerator = round(beats_per_bar * denominator / 4.0)
+        if numerator * 4.0 / denominator == beats_per_bar:
+            return numerator, denominator
+    denominator = 64
+    return round(beats_per_bar * denominator / 4.0), denominator
 
 
 if __name__ == "__main__":

@@ -291,7 +291,8 @@ def test_transport_buttons_drive_the_player(window, monkeypatch) -> None:
 
     window.transport.play_pause.click()
     assert fake.calls == ["set_program", "play"] and fake.is_playing
-    assert fake.programs == [(((69, 0.0, 0.5, 0),), 1.0)]  # one beat at 120 BPM, handed over in seconds
+    # one beat at 120 BPM in seconds, carrying its note velocity (100) and release velocity (0)
+    assert fake.programs == [(((69, 0.0, 0.5, 0, 100, 0),), 1.0)]
     assert window.view.playhead is not None
 
     window.transport.play_pause.click()  # the same button pauses

@@ -326,7 +326,7 @@ def test_a_tempo_map_round_trips_and_names_its_first_point_in_the_tempo_section(
 def test_a_new_project_writes_its_meter_and_markers_as_top_level_keys() -> None:
     written = project.to_dict(make())
     # song data beside the notes, not a settings section: `PROJECT_SECTIONS` holds neither
-    assert written["meter_map"] == {"points": [[0.0, 4.0, 1]]}
+    assert written["meter_map"] == {"points": [[0.0, 4, 4, 1]]}
     assert written["markers"] == []
     assert "meter_map" not in written["editor"]
     assert "markers" not in written["editor"]
@@ -346,7 +346,7 @@ def test_a_meter_map_and_three_markers_round_trip(tmp_path) -> None:
     path = tmp_path / "song.nto"
     project.save(make(meter_map=meter, markers=markers), path)
     data = json.loads(path.read_text(encoding="utf-8"))
-    assert data["meter_map"] == {"points": [[0.0, 4.0, 1], [8.0, 3.0, 1]]}
+    assert data["meter_map"] == {"points": [[0.0, 4, 4, 1], [8.0, 3, 4, 1]]}
     assert data["markers"] == [
         {"beat": 0.0, "name": "intro"},
         {"beat": 8.0, "name": "bridge"},
@@ -388,3 +388,26 @@ def test_a_version_one_file_is_read_as_one_tempo_point() -> None:
     opened = project.from_dict(data)
     assert opened.tempo_map.is_single
     assert opened.tempo_map.bpm == 84.0
+
+
+def test_midi_velocities_and_round_trip_metadata_survive_the_project_file(tmp_path) -> None:
+    note = project.Note(0.5, 0.25, 64, 2, id=7, lyric="ら", velocity=42, release_velocity=13)
+    events = (
+        project.MidiEvent(0.5, "pitchwheel", 2, value=-1024, track=1),
+        project.MidiEvent(0.75, "control_change", 2, value=88, control=11, track=1),
+    )
+    tracks = (project.MidiTrackInfo(0, "", -1, ()), project.MidiTrackInfo(1, "Strings", 2, (2,)))
+    saved = make(notes=(note,), midi_events=events, midi_tracks=tracks, ppq=960)
+    path = tmp_path / "fidelity.nto"
+    project.save(saved, path)
+
+    opened = project.load(path)
+    assert opened.notes == (note,)
+    assert opened.midi_events == events
+    assert opened.midi_tracks == tracks
+    assert opened.ppq == 960
+
+    # older files that carry none of these open with the plain defaults
+    legacy = project.from_dict({"format": "namioto", "notes": [{"start": 0.0, "duration": 1.0, "pitch": 60}]})
+    assert legacy.notes[0].velocity == 100 and legacy.notes[0].release_velocity == 0
+    assert legacy.midi_events == () and legacy.midi_tracks == () and legacy.ppq == 0
