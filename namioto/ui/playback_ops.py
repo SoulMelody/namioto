@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Transport playback, note audition and channel volume/instrument controls."""
+
 from __future__ import annotations
 
 from contextlib import suppress

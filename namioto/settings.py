@@ -37,7 +37,7 @@ SECTIONS: tuple[Section, ...] = (
                 "choice",
                 SYSTEM,
                 "Language",
-                "Which language the interface speaks; a change takes effect the next time it starts",
+                "Which language the interface speaks; clicking Apply or OK switches the open window at once",
                 choices=LANGUAGE_CODES,
                 labels=LANGUAGE_LABELS,
             ),

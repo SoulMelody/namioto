@@ -368,7 +368,7 @@ class Project:
     # so they sit beside the tempo rather than inside a settings section
     meter_map: MeterMap = field(default_factory=MeterMap.single)
     markers: tuple[Marker, ...] = ()
-    # MIDI round-trip data the editor has no widget for yet: controller curves, source tracks, division
+    # MIDI controller curves, source tracks and time division
     midi_events: tuple[MidiEvent, ...] = ()
     midi_tracks: tuple[MidiTrackInfo, ...] = ()
     ppq: int = 0  # source ticks per quarter note; 0 writes the default division

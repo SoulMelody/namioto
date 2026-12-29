@@ -80,6 +80,26 @@ quantizing keep notes at least one snap cell long.
 
 Paste aligns the first note to the grid and quantizes the spacing within the copied block.
 
+## Velocity and controllers
+
+Choose **Pen** or **Select** to open the lane under the roll. **View → Velocity and Controllers**
+shows or hides it. Pick a channel in the lane or the channel sidebar.
+
+- **Velocity** (1–127) and **Release velocity** (0–127) share the note starts. Drag across
+  the bars to shape a phrase. With no selection the stroke affects the active channel.
+  Select notes first to restrict the stroke, for example to one note of a chord.
+- **Controller (CC)** offers all 128 controller numbers, including CC 1 modulation,
+  CC 7 volume, CC 10 pan, CC 11 expression and CC 64 sustain. A dot (●) marks each
+  controller that has events on this channel. CC 7 at the start sets the channel volume.
+  The MIDI volume slider scales it during playback. **Pitch bend** ranges from −8192
+  to 8191 with zero in the middle.
+- Click to add a point or drag across empty space to draw a series of points at the snap
+  interval. Hold `Alt` for free timing. Drag a handle to move a point. Right-click the
+  handle or select it and press `Delete` to remove it.
+- For an exact value, select notes or a controller point, enter the number and press
+  **Apply** or `Enter`. Press `Escape` during a drag to cancel. Each stroke takes one undo
+  step. Project saves and MIDI exports include the edits.
+
 ## MIDI channels and import
 
 The layers button opens the channel sidebar. Click a card to make it the drawing channel;

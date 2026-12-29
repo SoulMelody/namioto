@@ -36,11 +36,12 @@ from namioto.ui import theme
 FIELD_WIDTH = 300  # a form of numbers that stretch across the page is hard to read
 
 
-def add_row(form: QFormLayout, editor: QWidget, field: Field) -> None:
+def add_row(form: QFormLayout, editor: QWidget, field: Field) -> QLabel:
     """One row of a form: the spec's caption and tooltip, then the widget that edits its value.
 
-    The field column grows to the rows' width whatever the style says: Breeze's style hint would
-    keep a combo at its size hint, leaving the controls of one form unaligned.
+    Returns the row's label so a window can retranslate it later. The field column grows to the
+    rows' width whatever the style says: Breeze's style hint would keep a combo at its size hint,
+    leaving the controls of one form unaligned.
     """
     form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
     if field.kind != "floats":
@@ -52,8 +53,9 @@ def add_row(form: QFormLayout, editor: QWidget, field: Field) -> None:
         editor.setToolTip(tr(field.tooltip))
     if field.kind == "device":
         form.addRow(label, device_row(editor))
-        return
+        return label
     form.addRow(label, editor)
+    return label
 
 
 class WrappedLabel(QLabel):

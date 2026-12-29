@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """MIDI Time Code sync rate, ports, mode and position correction methods."""
+
 from __future__ import annotations
 
 import time
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
 
 MTC_RATES = {"24": Rate.FPS_24, "25": Rate.FPS_25, "29.97drop": Rate.FPS_29_97_DROP, "30": Rate.FPS_30}
 
+
 def mtc_correction(drift: float) -> tuple[str, float]:
     """What a position from the sync port does to the transport: `("seek", 0.0)` or `("trim", rate)`.
 
@@ -27,15 +29,18 @@ def mtc_correction(drift: float) -> tuple[str, float]:
         return ("seek", 0.0)
     return ("trim", clamp_rate(1.0 + MTC_TRIM_GAIN * drift))
 
+
 def clamp_rate(speed: float) -> float:
     """A rate change is only ever a nudge: outside +/-5% it stops correcting and starts wobbling."""
     return max(1.0 - MTC_TRIM_LIMIT, min(1.0 + MTC_TRIM_LIMIT, speed))
+
 
 MTC_SEEK_SECONDS = 0.05  # 50 ms: past this a jump is cheaper than a nudge
 
 MTC_TRIM_GAIN = 0.5  # the proportional term of the nudge
 
 MTC_TRIM_LIMIT = 0.05  # any more than 5% and the correction is heard as a wobble
+
 
 class MtcMixin:
     def _mtc_rate(self: MainWindow) -> Rate | None:

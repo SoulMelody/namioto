@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Project lifecycle: open, save, dirty state, autosave and discard confirmation."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
 def _audio_filter() -> str:
     return i18n.tr("Audio file ({patterns})", patterns=" ".join(f"*{suffix}" for suffix in AUDIO_SUFFIXES))
 
+
 AUDIO_SUFFIXES = (
     ".wav",
     ".wave",
@@ -38,6 +40,7 @@ AUDIO_SUFFIXES = (
     ".w64",
     ".rf64",
 )
+
 
 class ProjectSessionMixin:
     def reset_document(self: MainWindow, analysis: dict | None = None) -> None:
@@ -251,6 +254,7 @@ class ProjectSessionMixin:
                     velocity=note.note.velocity,
                     release_velocity=note.note.release_velocity,
                     track=note.note.track,
+                    seq=note.note.seq,
                 )
                 for note in self.view.notes()
             )

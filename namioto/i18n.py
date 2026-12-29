@@ -6,8 +6,8 @@ English is the source: every string the interface shows is written in it, and a 
 text that replaces it. A missing entry falls back to the source, so a partly translated language
 still runs. Qt-free on purpose, so the settings spec can offer the languages without widgets.
 
-`general.language` is `system` by default, resolved from the session locale once when the window is
-built, so a change takes effect on the next run.
+`general.language` is `system` by default, resolved from the session locale. A change from the
+settings window switches the open interface through `namioto.ui.language` as well as later windows.
 """
 
 from __future__ import annotations
@@ -31,6 +31,36 @@ LOCALES = {"en": "en_US", "zh": "zh_CN"}
 
 CATALOGS: dict[str, dict[str, str]] = {
     "zh": {
+        "Velocity and Controllers": "力度与控制器",
+        "Hide velocity and controllers": "隐藏力度与控制器",
+        "Velocity": "力度",
+        "Draw notes in the roll or choose a controller.": "请在卷帘中绘制音符，或切换到控制器。",
+        "Release velocity": "释放力度",
+        "Controller (CC)": "控制器 (CC)",
+        "Pitch bend": "弯音",
+        "Bank select": "音色库选择",
+        "Modulation": "调制",
+        "Breath": "呼吸",
+        "Portamento time": "滑音时间",
+        "Pan": "声像",
+        "Expression": "表情",
+        "Bank select LSB": "音色库选择低位",
+        "Sustain": "延音踏板",
+        "Portamento": "滑音",
+        "Sostenuto": "选择性延音踏板",
+        "Soft pedal": "柔音踏板",
+        "Resonance": "共振",
+        "Brightness": "亮度",
+        "Reverb": "混响",
+        "Chorus": "合唱",
+        "Value": "数值",
+        "Value {value}": "数值 {value}",
+        "Apply": "应用",
+        "{count} notes selected": "已选 {count} 个音符",
+        "● marks a controller with events on this channel.": "● 表示当前通道已有该控制器的事件。",
+        "Channel locked or hidden": "通道已锁定或隐藏",
+        "Drag across bars to shape velocity. Select notes in the roll to limit the stroke.": "拖过竖条调整力度。选中音符后，只修改选中的音符。",
+        "Drag to draw, move a point by its handle, right-click to delete. Alt bypasses snap.": "拖动绘制，拖动圆点移动，右键删除。按住 Alt 暂停吸附。",
         "Edit lyrics…": "编辑歌词…",
         "Select all lines in channel": "选择此通道的全部歌词行",
         "Move linked notes too": "同步移动关联音符",
@@ -78,7 +108,7 @@ CATALOGS: dict[str, dict[str, str]] = {
         "Window state could not be saved: {error}": "窗口状态无法保存：{error}",
         # settings fields
         "Language": "语言",
-        "Which language the interface speaks; a change takes effect the next time it starts": "界面使用的语言；修改后下次启动生效",
+        "Which language the interface speaks; clicking Apply or OK switches the open window at once": "界面使用的语言；点击应用或确定后立即切换当前界面",
         "Style": "样式",
         "Which widget style draws the window; the desktop's own unless another one is picked": "绘制窗口的控件样式；未选择时使用桌面自身的样式",
         "System Qt plugins": "系统 Qt 插件",

@@ -34,7 +34,17 @@ from typing import Any
 
 from PySide6.QtCore import QByteArray, QCoreApplication, QEvent, QLibraryInfo, Qt, QThread, QTimer, QTranslator, Signal
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
-from PySide6.QtWidgets import QApplication, QDialog, QGridLayout, QHBoxLayout, QLabel, QMainWindow, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMenu,
+    QVBoxLayout,
+    QWidget,
+)
 
 from namioto import i18n, ipc, params, project, qtplugins
 from namioto import settings as store
@@ -44,6 +54,7 @@ from namioto.analysis.choices import BACKENDS
 from namioto.analysis.spectrum import CHANNEL_MODES, NoteSpectrum
 from namioto.markers import MarkerList
 from namioto.meter_map import MeterMap
+from namioto.ui import language as live_language
 from namioto.ui import theme
 from namioto.ui.bpm_dialog import BpmComparisonDialog
 from namioto.ui.channel_panel import ChannelPanel
@@ -73,6 +84,7 @@ from namioto.ui.spectrogram import HarmonicLoader, SpectrumLoader
 from namioto.ui.tempo_dialog import wire as tempo_action
 from namioto.ui.text import format_time
 from namioto.ui.transcription_ops import TranscriptionMixin
+from namioto.ui.velocity_editor import VelocityEditor
 
 POSITION_INTERVAL_MS = 40
 SPEED_SETTLE_MS = 100
@@ -85,9 +97,11 @@ INTRO_MESSAGE_MS = 8000
 # the file's spelling of each rate, so a settings value can be a person's word rather than an enum
 # common libsndfile formats; anything rarer is reachable through All files
 
+
 def _label(text: str) -> QLabel:
     """A caption in the interface's language: the dialogs here build their own rows."""
     return QLabel(i18n.tr(text))
+
 
 def loop_target(span: tuple[float, float] | None, position: float) -> float | None:
     """Where a repeating transport jumps to, or None to let it run on.
@@ -101,6 +115,7 @@ def loop_target(span: tuple[float, float] | None, position: float) -> float | No
     start, end = span
     return start if position >= end else None
 
+
 def loop_text(span: tuple[float, float] | None) -> str:
     """The span as the status bar shows it: the two times, or that there is none.
 
@@ -112,7 +127,9 @@ def loop_text(span: tuple[float, float] | None) -> str:
         return i18n.tr("A-B off")
     return f"A {format_time(span[0])}  B {format_time(span[1])}"
 
+
 _translators: list[QTranslator] = []
+
 
 def _install_translations(language: str) -> None:
     """Load Qt's own translations, so standard buttons and file dialogs follow the chosen language."""
@@ -132,6 +149,7 @@ def _install_translations(language: str) -> None:
             app.installTranslator(translator)
             _translators.append(translator)
 
+
 @dataclass(frozen=True)
 class _Binding:
     """One value the bars own: where it is read and written, and what a change to it means.
@@ -150,6 +168,7 @@ class _Binding:
     override: str = ""
     remember: Callable[[], bool] | None = None
     model: Callable[[], Any] | None = None  # None: the program's preferences, else this document's
+
 
 class TempoLoader(LoadingThread):
     """Estimates the tempo of a file off the GUI thread, with the chosen algorithm."""
@@ -179,6 +198,7 @@ class TempoLoader(LoadingThread):
             )
         )
 
+
 class SpectrumTempoLoader(LoadingThread):
     """Tracks the beat of the spectrum already on screen, off the GUI thread."""
 
@@ -194,6 +214,7 @@ class SpectrumTempoLoader(LoadingThread):
         self.loaded.emit(
             bpm.from_spectrum(self.spectrum, window_seconds=self.window_seconds, hop_seconds=self.hop_seconds)
         )
+
 
 class MainWindow(
     LyricsMixin,
@@ -216,6 +237,7 @@ class MainWindow(
         self.project_settings = project.default_settings(self.state.project)
         i18n.set_language(self.settings.general.language)
         _install_translations(i18n.current())
+        live_language.install_catalog_translator()
         self.settings_store = SettingsStore(self.settings, parent=self)
         self.settings_store.changed.connect(self._on_settings_changed)
         self.settings_store.failed.connect(lambda message: self.statusBar().showMessage(message))
@@ -249,6 +271,9 @@ class MainWindow(
         # every menu item is looked up here by name, so a command has one action and one place it
         # is wired; the bars' own buttons stay the state, and the actions that stand for them mirror
         self._actions: dict[str, QAction] = {}
+        # English source strings kept for `retranslateUi` when `LanguageChange` arrives
+        self._menu_sources: list[tuple[QMenu, str]] = []
+        self._action_sources: dict[QAction, str] = {}
         # the A-B ends the user set, whether or not the loop is armed: `state.loop` holds the span in
         # force, and these keep the ends so switching the loop off and on loses nothing
         self._loop_ends: list[float | None] = [None, None]
@@ -267,6 +292,9 @@ class MainWindow(
         self.ruler = TimelineRuler(self.view)
         self.keyboard = PianoKeyboard(self.view)
         self.marker_track = MarkerTrack(self.view)
+        self.velocity_editor = VelocityEditor(self.view)
+        self.velocity_editor.hide()
+        self._show_velocity_editor = True
         self.player, self.player_name = self._make_player()
         self._current_player_key = self._player_key()
         self.player.gain = self.project_settings.playback.midi_volume / 100.0
@@ -296,6 +324,7 @@ class MainWindow(
         layout.addWidget(self.marker_track, 1, 1)
         layout.addWidget(self.keyboard, 2, 0)
         layout.addWidget(self.view, 2, 1)
+        layout.addWidget(self.velocity_editor, 3, 0, 1, 2)
         layout.setColumnStretch(1, 1)
         layout.setRowStretch(2, 1)
         panel = QWidget()
@@ -699,6 +728,7 @@ class MainWindow(
         """The settings window applied: the program's own preferences take over at once."""
         previous = self.settings
         self.settings = settings
+        live_language.switch_language(settings.general.language)
         self.player.delay_ms = settings.midi.playback_delay_ms
         self._seed_bindings(lambda binding: binding.model is None)
         self._apply_tone()  # a pitch or a curve the settings hold reaches the player at once
@@ -805,9 +835,19 @@ class MainWindow(
         self._show_position()
 
     def changeEvent(self, event) -> None:
+        if event.type() == QEvent.Type.LanguageChange and hasattr(self, "_menu_sources"):
+            self.retranslateUi()
         super().changeEvent(event)
         if event.type() == QEvent.Type.ActivationChange and not self.isActiveWindow():
             self._autosave()
+
+    def retranslateUi(self) -> None:
+        """Re-apply the window's own strings through Qt's `tr` after the catalog language changed."""
+        for menu, source in self._menu_sources:
+            menu.setTitle(self.tr(source))
+        for action, source in self._action_sources.items():
+            action.setText(self.tr(source))
+        self._update_status()
 
     def closeEvent(self, event) -> None:
         if not self._confirm_discard():
@@ -1120,9 +1160,16 @@ class MainWindow(
 
     # -- actions and menus -------------------------------------------------------------------
 
-    def _register(self, name: str, action: QAction) -> QAction:
+    def _register(self, name: str, action: QAction, source: str = "") -> QAction:
         self._actions[name] = action
+        if source:
+            self._action_sources[action] = source
         return action
+
+    def _add_menu(self, parent, title: str) -> QMenu:
+        menu = parent.addMenu(self.tr(title))
+        self._menu_sources.append((menu, title))
+        return menu
 
     def _mirror(self, name: str, button, label: str) -> QAction:
         """A menu item that stands for a button the bar already has.
@@ -1133,13 +1180,13 @@ class MainWindow(
         set here: the window's `QShortcut`s are the one binding, and a second one on the action would
         fire the command twice.
         """
-        action = QAction(i18n.tr(label), self)
+        action = QAction(self.tr(label), self)
         if button.isCheckable():
             action.setCheckable(True)
             action.setChecked(button.isChecked())
             button.toggled.connect(action.setChecked)
         action.triggered.connect(lambda *_args: button.click())
-        return self._register(name, action)
+        return self._register(name, action, label)
 
     def _command(self, name: str, label: str, slot: Callable, checkable: bool = False) -> QAction:
         """A menu item for a command only the menu offers - Save As, Quit, meter editing.
@@ -1147,13 +1194,32 @@ class MainWindow(
         A checkable command's slot wants the state the user just chose, so it is handed the same
         `checked` Qt puts on `triggered`; every other command takes no argument.
         """
-        action = QAction(i18n.tr(label), self)
+        action = QAction(self.tr(label), self)
         action.setCheckable(checkable)
         if checkable:
             action.triggered.connect(lambda checked=False: slot(checked))
         else:
             action.triggered.connect(lambda *_args: slot())
-        return self._register(name, action)
+        return self._register(name, action, label)
+
+    def _delete_selection(self) -> None:
+        editor = self.velocity_editor
+        if not editor.is_velocity and editor.isAncestorOf(self.focusWidget()):
+            editor.delete_picked()
+        else:
+            self.view.delete_selection()
+
+    def _toggle_velocity_editor(self, visible: bool) -> None:
+        self._show_velocity_editor = visible
+        if visible and not self.view.edit_mode:
+            self.edit.select.click()
+        else:
+            self._sync_velocity_editor()
+
+    def _sync_velocity_editor(self) -> None:
+        visible = self._show_velocity_editor and self.view.edit_mode
+        self.velocity_editor.setVisible(visible)
+        self._actions["velocity-editor"].setChecked(visible)
 
     def _build_menus(self) -> None:
         """The window's menus, built from what the window already does.
@@ -1164,7 +1230,7 @@ class MainWindow(
         """
         bars = self.menuBar()
 
-        file_menu = bars.addMenu(i18n.tr("File"))
+        file_menu = self._add_menu(bars, "File")
         file_menu.addAction(self._mirror("open", self.transport.open, "Open…"))
         file_menu.addAction(self._mirror("save", self.transport.save, "Save"))
         file_menu.addAction(self._command("save-as", "Save As…", self._on_save_as))
@@ -1172,19 +1238,19 @@ class MainWindow(
         file_menu.addAction(self._command("import-midi", "Import MIDI…", self._import_midi_file))
         file_menu.addAction(self._mirror("export-midi", self.transport.export, "Export MIDI…"))
         file_menu.addSeparator()
-        file_menu.addAction(self._register("properties", properties_action(self)))
+        file_menu.addAction(self._register("properties", properties_action(self), "Audio properties…"))
         file_menu.addAction(self._command("quit", "Quit", self.close))
 
-        edit_menu = bars.addMenu(i18n.tr("Edit"))
+        edit_menu = self._add_menu(bars, "Edit")
         edit_menu.addAction(self._command("undo", "Undo", self.view.undo))
         edit_menu.addAction(self._command("redo", "Redo", self.view.redo))
         edit_menu.addSeparator()
         edit_menu.addAction(self._command("cut", "Cut", self._cut_selection))
         edit_menu.addAction(self._command("copy", "Copy", self.view.copy_selection))
         edit_menu.addAction(self._command("paste", "Paste", self.view.paste_notes))
-        edit_menu.addAction(self._command("delete", "Delete", self.view.delete_selection))
+        edit_menu.addAction(self._command("delete", "Delete", self._delete_selection))
 
-        view_menu = bars.addMenu(i18n.tr("View"))
+        view_menu = self._add_menu(bars, "View")
         view_menu.addAction(self._command("zoom-in", "Zoom In", lambda: self._zoom_view(1.25)))
         view_menu.addAction(self._command("zoom-out", "Zoom Out", lambda: self._zoom_view(0.8)))
         view_menu.addAction(self._command("zoom-fit", "Fit", self._fit_view))
@@ -1193,11 +1259,17 @@ class MainWindow(
             self._command("audio-sources", "Audio Sources", self._set_sources_panel_visible, checkable=True)
         )
         self._actions["audio-sources"].setChecked(self.sources_panel.isVisible())
+        dynamics = self._command(
+            "velocity-editor", "Velocity and Controllers", self._toggle_velocity_editor, checkable=True
+        )
+        view_menu.addAction(dynamics)
+        self.edit.interaction_changed.connect(self._sync_velocity_editor)
+        self.velocity_editor.close_requested.connect(dynamics.trigger)
 
-        transport_menu = bars.addMenu(i18n.tr("Transport"))
+        transport_menu = self._add_menu(bars, "Transport")
         transport_menu.addAction(self._mirror("play", self.transport.play_pause, "Play/Pause"))
         transport_menu.addAction(self._mirror("stop", self.transport.stop, "Stop"))
-        transport_menu.addAction(self._register("record", record_action(self)))
+        transport_menu.addAction(self._register("record", record_action(self), "Record…"))
         # the A-B loop is four entries rather than a card on the bar: WaveTone keeps it in the menu
         # too, and a row of its own made the control area taller than the window had room for
         transport_menu.addAction(self._command("loop", "A-B Loop", self._on_loop_toggled, checkable=True))
@@ -1205,10 +1277,10 @@ class MainWindow(
         transport_menu.addAction(self._command("loop-b", "Set B", self._set_loop_b))
         transport_menu.addAction(self._command("loop-clear", "Clear A-B", self._clear_loop))
 
-        tools_menu = bars.addMenu(i18n.tr("Tools"))
-        tempo_menu = tools_menu.addMenu(i18n.tr("Tempo"))
+        tools_menu = self._add_menu(bars, "Tools")
+        tempo_menu = self._add_menu(tools_menu, "Tempo")
         tempo_menu.addAction(self._command("tempo-compare", "Compare Tempo Estimates…", self._compare_tempo))
-        tempo_menu.addAction(self._register("tempo", tempo_action(self)))
+        tempo_menu.addAction(self._register("tempo", tempo_action(self), "Tempo analysis…"))
         tools_menu.addAction(self._command("transcribe", "Transcription…", self._open_transcription))
         tools_menu.addAction(self._command("align", "Align Lyrics…", self._open_align))
         tools_menu.addSeparator()
@@ -1216,21 +1288,21 @@ class MainWindow(
         tools_menu.addAction(self._command("bookmark-remove", "Remove Nearest Bookmark", self._remove_bookmark))
         tools_menu.addAction(self._command("meter", "Meter…", self._edit_meter))
 
-        sync_menu = bars.addMenu(i18n.tr("Sync"))
-        send = QAction(i18n.tr("MTC Send…"), self)
+        sync_menu = self._add_menu(bars, "Sync")
+        send = QAction(self.tr("MTC Send…"), self)
         send.setCheckable(True)
         send.triggered.connect(lambda checked: self._set_mtc_mode("send" if checked else ""))
-        sync_menu.addAction(self._register("mtc-send", send))
-        receive = QAction(i18n.tr("MTC Receive…"), self)
+        sync_menu.addAction(self._register("mtc-send", send, "MTC Send…"))
+        receive = QAction(self.tr("MTC Receive…"), self)
         receive.setCheckable(True)
         receive.triggered.connect(lambda checked: self._set_mtc_mode("receive" if checked else ""))
-        sync_menu.addAction(self._register("mtc-receive", receive))
+        sync_menu.addAction(self._register("mtc-receive", receive, "MTC Receive…"))
 
-        settings_menu = bars.addMenu(i18n.tr("Settings"))
+        settings_menu = self._add_menu(bars, "Settings")
         settings_menu.addAction(self._mirror("settings", self.transport.settings_button, "Settings…"))
 
-        help_menu = bars.addMenu(i18n.tr("Help"))
-        help_menu.addAction(self._register("shortcuts", self._shortcuts_action))
+        help_menu = self._add_menu(bars, "Help")
+        help_menu.addAction(self._register("shortcuts", self._shortcuts_action, "Keyboard shortcuts…"))
 
     # -- dragging a file in ------------------------------------------------------------------
 
@@ -1429,6 +1501,7 @@ class MainWindow(
         self._mark_dirty()
         self.statusBar().showMessage(i18n.tr("Meter changed: {bars} bars", bars=len(meter.points)))
 
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="namioto", description="Namioto piano-roll MIDI editor")
     parser.add_argument("audio", nargs="?", help="audio file to analyse, or a .nto project or a .mid file to open")
@@ -1446,6 +1519,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--no-ipc", action="store_true", help="do not listen for remote control")
     return parser.parse_args(argv)
+
 
 def main() -> int:
     args = parse_args()
@@ -1471,6 +1545,7 @@ def main() -> int:
         # asking before that falls back to Qt's own dialog.
         QTimer.singleShot(0, lambda: window.open_file(args.audio))
     return app.exec()
+
 
 if __name__ == "__main__":
     raise SystemExit(main())

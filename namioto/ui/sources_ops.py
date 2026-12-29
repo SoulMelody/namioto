@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Audio Sources panel logic: separation, stem audition, L/R/Mid/Side, import/export and stem transcription."""
+
 from __future__ import annotations
 
 import shutil

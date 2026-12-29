@@ -15,9 +15,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QLibraryInfo, QObject, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QLibraryInfo, QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
@@ -121,8 +122,12 @@ class SettingsDialog(QDialog):
         self._settings = store.clone(settings)
         self._rows: list[tuple[str, Field, Callable[[], Any], Callable[[Any], None]]] = []
         self._sections = {section.name: section for section in store.SECTIONS}
+        # what retranslateUi fills in again on Qt's LanguageChange
+        self._field_labels: list[tuple[QLabel, Field, QWidget]] = []
+        self._advanced_buttons: list[QWidget] = []
 
         pages = QTabWidget()
+        self._pages = pages
         for name in PAGES:
             section = self._sections[name]
             pages.addTab(self._page(section), tr(section.title))
@@ -133,6 +138,7 @@ class SettingsDialog(QDialog):
             | QDialogButtonBox.StandardButton.Apply
         )
         restore = buttons.addButton(tr("Restore defaults"), QDialogButtonBox.ButtonRole.ResetRole)
+        self._restore_button = restore
         restore.clicked.connect(self.restore_defaults)
         buttons.button(QDialogButtonBox.StandardButton.Apply).clicked.connect(self.apply)
         buttons.accepted.connect(self._accept)
@@ -142,6 +148,31 @@ class SettingsDialog(QDialog):
         layout.addWidget(pages)
         layout.addWidget(self._path_hint())
         layout.addWidget(buttons)
+
+    def changeEvent(self, event) -> None:
+        if event.type() == QEvent.Type.LanguageChange and hasattr(self, "_field_labels"):
+            self.retranslateUi()
+        super().changeEvent(event)
+
+    def retranslateUi(self) -> None:
+        """Re-apply this dialog's strings with Qt's `tr` when the language switches live."""
+        self.setWindowTitle(self.tr("Settings"))
+        for index, name in enumerate(PAGES):
+            self._pages.setTabText(index, self.tr(self._sections[name].title))
+        for label, field, editor in self._field_labels:
+            label.setText(self.tr(field.caption))
+            tooltip = self.tr(field.tooltip) if field.tooltip else ""
+            label.setToolTip(tooltip)
+            editor.setToolTip(tooltip)
+            if isinstance(editor, QComboBox) and field.labels:
+                for item, caption in enumerate(field.labels):
+                    editor.setItemText(item, self.tr(caption))
+        for button in self._advanced_buttons:
+            button.setText(self.tr("Advanced"))
+        self._restore_button.setText(self.tr("Restore defaults"))
+        self._path_label.setText(self.tr("Configuration file"))
+        self._folder_button.setText(self.tr("Show folder"))
+        self._folder_button.setToolTip(self.tr("Open the directory holding the settings file"))
 
     def values(self):
         """The copy, with everything the widgets hold read back into it."""
@@ -174,9 +205,12 @@ class SettingsDialog(QDialog):
             for field in rows:
                 editor, read, write = self._editor(section.name, field)
                 self._rows.append((section.name, field, read, write))
-                add_row(form, editor, field)
+                label = add_row(form, editor, field)
+                self._field_labels.append((label, field, editor))
             if advanced:
-                layout.addWidget(advanced_section(form))
+                button = advanced_section(form)
+                self._advanced_buttons.append(button)
+                layout.addWidget(button)
             layout.addLayout(form)
         layout.addStretch(1)
         return widget
@@ -185,11 +219,13 @@ class SettingsDialog(QDialog):
         widget = QWidget()
         layout = QHBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(QLabel(tr("Configuration file")))
+        self._path_label = QLabel(tr("Configuration file"))
+        layout.addWidget(self._path_label)
         path = QLineEdit(str(store.default_path()))
         path.setReadOnly(True)
         layout.addWidget(path, 1)
         folder = QPushButton(tr("Show folder"))
+        self._folder_button = folder
         folder.setToolTip(tr("Open the directory holding the settings file"))
         folder.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(store.default_path().parent))))
         layout.addWidget(folder)

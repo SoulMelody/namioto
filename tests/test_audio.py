@@ -337,3 +337,39 @@ def test_playback_sends_bend_and_cc_in_source_order_before_notes(pump) -> None:
         [NOTE_OFF, 60, 0],
         [0xE0, 0, 64],  # stop() centers the pitch bend that was still off center
     ]
+
+
+def test_cc7_automation_follows_gain_and_stop_restores_the_card() -> None:
+    from namioto.project import MidiEvent
+
+    port = FakePort()
+    player = MidiPortOut(port)
+    player.gain = 0.5
+    player.events = (MidiEvent(0.2, "control_change", 1, value=40, control=7),)
+    player.set_program([(60, 0.5, 1.0, 1)], 1.0, ((1, 0, 80),))
+    player.play()
+    player._tick.stop()
+    port.messages.clear()
+    assert player._started is not None
+    player._started -= 0.3
+    player._advance()
+    assert port.messages == [[0xB1, 7, round(0.4 * 0.5 * 127)]]
+    player.gain = 1
+    assert port.messages[-1] == [0xB1, 7, round(0.4 * 127)]
+    player.stop()
+    assert port.messages[-1] == [0xB1, 7, round(0.8 * 127)]
+
+
+def test_seek_uses_latest_controller_by_time_and_then_the_point_at_cursor() -> None:
+    from namioto.project import MidiEvent
+
+    player = MidiPortOut(FakePort())
+    player.events = (
+        MidiEvent(0.3, "control_change", 0, value=75, control=11),
+        MidiEvent(0.4, "control_change", 0, value=86, control=11),
+        MidiEvent(0.1, "control_change", 0, value=23, control=11),
+    )
+    player.set_program([(60, 1, 1)], 1.0)
+    player._start = 0.4
+    at_cursor = [row[2] for row in player._timeline() if row[0] == 0 and row[5] == 11]
+    assert at_cursor == [75, 86]

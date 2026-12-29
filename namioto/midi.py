@@ -627,7 +627,9 @@ def _build(
         items: list, events_for_track: list, channels_in_scope: set[int], per_channel_defaults: bool, source_order: bool
     ) -> None:
         prog_channels = {e.channel for e in events_for_track if e.type == "program_change"}
-        vol_channels = {e.channel for e in events_for_track if e.type == "control_change" and e.control == 7}
+        vol_channels = {
+            e.channel for e in events_for_track if e.type == "control_change" and e.control == 7 and e.time <= 1e-6
+        }
         if per_channel_defaults:
             for number in sorted(channels_in_scope):
                 entry = channel_by_number.get(number)
@@ -638,11 +640,21 @@ def _build(
                     items.append((0, 2, 0, -2, cc7))
                 if number not in prog_channels:
                     items.append((0, 2, 0, -1, mido.Message("program_change", channel=number, program=entry.program)))
+        # A newly drawn point needs to reach the synth before a simultaneous imported
+        # attack. Use the first such attack's position without renumbering source messages.
+        attacks = {}
+        if source_order and any(getattr(e, "seq", -1) < 0 for e in events_for_track):
+            for tick, category, position, _tie, message in items:
+                if category == 1 and message.type == "note_on":
+                    attacks.setdefault((tick, message.channel), position)
         for fallback_seq, event in enumerate(events_for_track):
             tick = _tick(event.time, tempo_map, division) + lead_in
             seq = getattr(event, "seq", -1)
             if source_order and seq >= 0:
                 items.append((tick, 1, seq, fallback_seq, _midi_message(event)))
+            elif (tick, event.channel) in attacks:
+                tie = fallback_seq - len(events_for_track)  # before the note, whose tie is non-negative
+                items.append((tick, 1, attacks[tick, event.channel], tie, _midi_message(event)))
             else:
                 items.append((tick, 2, 0, fallback_seq, _midi_message(event)))
 
@@ -710,8 +722,8 @@ def _build(
             track_notes = notes_by_track[info.index]
             track_events = events_by_track[info.index]
             # source tracks carry their own setup events; only genuinely new extra channels get defaults
-            append_events(items, track_events, set(), per_channel_defaults=False, source_order=True)
             append_notes(items, track_notes, source_order=True)
+            append_events(items, track_events, set(), per_channel_defaults=False, source_order=True)
             append_lyrics(items, track_notes)
             end_tick = _tick(info.end_time, tempo_map, division) + lead_in if info.end_time else 0
             mid.tracks.append(assemble(items, end_tick))
@@ -728,8 +740,8 @@ def _build(
             entry = channel_by_number.get(number, Channel(channel=number))
             if entry.name:
                 items.append((0, 0, 0, 0, mido.MetaMessage("track_name", name=entry.name)))
-            append_events(items, t_events, {number}, per_channel_defaults=True, source_order=True)
             append_notes(items, t_notes, source_order=True)
+            append_events(items, t_events, {number}, per_channel_defaults=True, source_order=True)
             append_lyrics(items, t_notes)
             mid.tracks.append(assemble(items))
         return mid

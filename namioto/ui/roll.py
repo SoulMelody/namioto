@@ -378,6 +378,8 @@ class PianoRollView(QGraphicsView):
     hover_changed = Signal(object)
     note_preview = Signal(int)
     seek_requested = Signal(float)
+    playhead_column_changed = Signal(int)
+    midi_events_changed = Signal()
 
     GRAB_PX = 7
     MIN_ZOOM_X, MAX_ZOOM_X = 3.0, 900.0
@@ -403,9 +405,9 @@ class PianoRollView(QGraphicsView):
         # time, `set_meter_map` only decides where the bar lines and their numbers fall.
         self._meter = MeterMap.single()
         self._markers: tuple[Marker, ...] = ()  # bookmarks, drawn on their own lane; edits come later
-        # MIDI pass-through data with no widget of its own: kept on the view so undo snapshots
-        # carry notes, tempo, meter, markers and automation together as one document state
-        self.midi_events: tuple = ()
+        # Undo snapshots carry notes, tempo, meter, markers and automation together.
+        self._midi_events: tuple[MidiEvent, ...] = ()
+        self._midi_end = 0.0
         self.midi_tracks: tuple = ()
         self.midi_ppq: int = 0
         self.gain = 240.0
@@ -543,9 +545,19 @@ class PianoRollView(QGraphicsView):
         bars = self._meter.bar_lines(rect.left() - offset, rect.right() - offset)
         return [(beat + offset, bar) for beat, bar in bars]
 
+    @property
+    def midi_events(self) -> tuple[MidiEvent, ...]:
+        return self._midi_events
+
+    @midi_events.setter
+    def midi_events(self, events: tuple[MidiEvent, ...]) -> None:
+        self._midi_events = tuple(events)
+        self._midi_end = max((event.time for event in self._midi_events), default=0.0)
+        self.midi_events_changed.emit()
+
     def content_beats(self) -> float:
-        """Scrollable length: the default canvas, the spectrum or the notes, whichever is longest."""
-        end = float(LENGTH_BEATS)
+        """Keep late automation reachable, even when it trails the last note."""
+        end = max(float(LENGTH_BEATS), self.to_beats(self._midi_end))
         if self.spectrum is not None:
             end = max(end, self._tempo.beats_at(self.spectrum.spectrum.duration))
         for note in self.notes():
@@ -979,6 +991,57 @@ class PianoRollView(QGraphicsView):
     def selected_notes(self) -> list[NoteItem]:
         return [note for note in self.notes() if note.isSelected()]
 
+    def set_velocities(self, values: dict[NoteItem, int], *, release: bool = False) -> bool:
+        """Apply a numeric edit or one stroke to the original notes, retaining their source order."""
+        if not self.edit_mode or self.gesture_active or not values:
+            return False
+        field = "release_velocity" if release else "velocity"
+        changes = {}
+        for item in self._items:
+            if item not in values or not item.isVisible() or self._locked(item.channel):
+                continue
+            value = min(127, max(0 if release else 1, int(values[item])))
+            if value != getattr(item.note, field):
+                changes[item] = value
+        if not changes:
+            return False
+        with self.transaction("Edit release velocity" if release else "Edit velocity"):
+            for item, value in changes.items():
+                setattr(item.note, field, value)
+        self.notes_changed.emit()
+        return True
+
+    def edit_midi_events(self, events: tuple[MidiEvent, ...]) -> bool:
+        """Commit one controller gesture to the same history as the notes."""
+        channel = self._channel(self.active_channel)
+        if not self.edit_mode or self.gesture_active or events == self.midi_events:
+            return False
+        if channel is None or channel.lock or not channel.visible:
+            return False
+
+        def initial_volume(messages: tuple[MidiEvent, ...]) -> int | None:
+            for message in reversed(messages):
+                if (
+                    message.channel == channel.channel
+                    and message.type == "control_change"
+                    and message.control == 7
+                    and message.time <= 1e-6
+                ):
+                    return message.value
+            return None
+
+        volume = initial_volume(events)
+        with self.transaction("Edit MIDI controllers"):
+            sync_volume = volume != initial_volume(self.midi_events)
+            self.midi_events = events
+            if sync_volume:
+                # Only update the card here. Its normal setter writes back to *all* tick-zero CC7s.
+                self.document.set_channel_field(channel.channel, volume=100 if volume is None else volume)
+                self.channels_changed.emit()
+            self._update_scene()
+        self.notes_changed.emit()
+        return True
+
     def delete_selection(self) -> bool:
         """Remove the selected notes as one step, leaving a locked channel's notes alone; nothing
         outside edit mode."""
@@ -1160,6 +1223,7 @@ class PianoRollView(QGraphicsView):
                     region = QRect(x - 3, 0, 7, viewport.height()).intersected(viewport.rect())
                     if not region.isEmpty():
                         viewport.update(region)
+                        self.playhead_column_changed.emit(x)
             self.playhead = seconds
 
     def pixels_per_beat(self) -> float:

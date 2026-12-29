@@ -10,6 +10,7 @@ notes against what you hear and see.
 
 - Transcribe by hand with a pitch spectrum, slowed-down playback and a snap grid.
 - Import MIDI and edit up to 16 channels with separate instruments, colours and mute controls.
+- Shape velocity, release velocity, MIDI CC and pitch bend below the piano roll.
 - Extract singing-voice notes with [GAME](https://github.com/openvpi/GAME).
 - Extract instrument parts with [MuScriptor](https://github.com/muscriptor/muscriptor), one channel
   per instrument it hears.

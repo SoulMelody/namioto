@@ -5,9 +5,9 @@ import json
 from pathlib import Path
 
 from PySide6.QtCore import QPoint
-from PySide6.QtWidgets import QLabel, QTabWidget
+from PySide6.QtWidgets import QApplication, QDialogButtonBox, QLabel, QTabWidget
 
-from namioto import project
+from namioto import i18n, project
 from namioto import settings as store
 from namioto import state as window_state
 from namioto.analysis import devices
@@ -75,6 +75,49 @@ def test_applying_the_settings_window_reaches_the_window_and_the_file(own_window
     own_window._rebuild_player()  # a player built again takes the delay with it
     assert own_window.player.delay_ms == -125
     dialog.close()
+
+
+def test_switching_language_applies_to_open_windows_without_a_restart(own_window) -> None:
+    dialog = SettingsDialog(own_window.settings, parent=own_window)
+    dialog.applied.connect(own_window.settings_store.apply)
+    dialog.show()
+    tabs = dialog.findChild(QTabWidget)
+    personal = QLabel("my own file.wav", dialog)
+    language_combo = next(editor for _label, field, editor in dialog._field_labels if field.name == "language")
+    try:
+        row_writer(dialog, "general", "language")("zh")
+        dialog.apply()
+        QApplication.instance().processEvents()
+
+        assert i18n.current() == "zh"
+        assert dialog.tr("Settings") == "设置"  # Qt's tr() answered by CatalogTranslator
+        assert tabs.tabText(0) == "通用"
+        assert dialog.windowTitle() == "设置"
+        assert language_combo.itemText(0) == "跟随系统"
+        assert personal.text() == "my own file.wav"
+        assert own_window._actions["open"].text() == "打开…"
+        assert own_window.menuBar().actions()[0].text() == "文件"
+        apply_button = dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Apply)
+        assert apply_button.text() == "应用"
+
+        row_writer(dialog, "general", "language")("en")
+        dialog.apply()
+        QApplication.instance().processEvents()
+
+        assert i18n.current() == "en"
+        assert dialog.tr("Settings") == "Settings"
+        assert tabs.tabText(0) == "General"
+        assert dialog.windowTitle() == "Settings"
+        assert language_combo.itemText(0) == "Follow system"
+        assert own_window._actions["open"].text() == "Open…"
+        assert own_window.menuBar().actions()[0].text() == "File"
+        assert apply_button.text() == "Apply"
+    finally:
+        i18n.set_language(i18n.DEFAULT)
+        from namioto.ui.app import _install_translations
+
+        _install_translations(i18n.current())
+        dialog.close()
 
 
 def test_the_analysis_options_are_a_project_s_so_the_window_has_no_row(own_window) -> None:
@@ -348,7 +391,10 @@ def test_zoom_keeps_both_axes_filling_the_viewport(window, qt_app) -> None:
     assert_filled()
     view.add_note(60, 500.0, 1.0)
     view.set_zoom(0.01, 0.01)
-    assert view.zoom[0] == view.MIN_ZOOM_X
+    # minimum zoom is also raised past MIN_ZOOM_X when a wide viewport needs more px/beat to stay filled
+    minimum_x = max(view.MIN_ZOOM_X, view.maximumViewportSize().width() / view.content_beats())
+    assert view.zoom[0] == minimum_x
+    assert_filled()
     view.clear_notes()
     assert_filled()
 

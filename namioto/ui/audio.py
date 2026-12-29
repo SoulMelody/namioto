@@ -124,6 +124,7 @@ class MidiPortOut(NotePlayer):
         self.port = port  # before the base class, whose gain setter sends a control change
         self._programs: dict[int, int] = {0: program}
         self._volumes: dict[int, int] = {0: 100}
+        self._automated_volumes: dict[int, int] = {}
         super().__init__(parent)
         self.velocity = velocity
         # (pitch, start, duration, channel, velocity, release_velocity)
@@ -156,7 +157,8 @@ class MidiPortOut(NotePlayer):
 
     def _send_volume(self, channel: int) -> None:
         # the channel volume rides on the global one, both on the same control change
-        level = min(1.0, min(1.27, self._volumes.get(channel, 100) / 100) * self._gain)
+        volume = self._automated_volumes.get(channel, self._volumes.get(channel, 100))
+        level = min(1.0, min(1.27, volume / 100) * self._gain)
         self.port.send([CHANNEL_VOLUME[0] | channel, CHANNEL_VOLUME[1], round(level * 127)])
 
     def set_program(self, notes, speed, channels=()) -> None:
@@ -246,6 +248,9 @@ class MidiPortOut(NotePlayer):
                 self.port.send([PITCHWHEEL | channel, 0, 64])  # 8192 center = (0, 64) little-endian
         self._pedals.clear()
         self._bends.clear()
+        while self._automated_volumes:
+            channel, _volume = self._automated_volumes.popitem()
+            self._send_volume(channel)
         self._started = None
         self._start = 0.0
 
@@ -303,16 +308,16 @@ class MidiPortOut(NotePlayer):
         """Every scheduled event as `(offset, kind, value, channel, velocity, control)`.
 
         Order at one tick: controller/program/bend events first in their source order (bank/RPN),
-        then note-offs, then note-ons. CC7 stays with the channel-volume mixer rather than fighting
-        the user's gain slider.
+        then note-offs, then note-ons. CC7 passes through the channel-volume mixer.
         """
         scheduled: list[tuple] = []  # (offset, priority, kind, value, channel, velocity, control, seq)
         kinds = {"pitchwheel": PITCHWHEEL, "control_change": CONTROL_CHANGE, "program_change": PROGRAM_CHANGE}
         prior_state: dict[tuple[int, str, int], tuple] = {}  # latest state set before the cursor
         seq = 0
-        for event in self.events:
-            if event.type not in kinds or (event.type == "control_change" and event.control == 7):
-                continue  # CC7 belongs to _send_volume / gain
+        # A stroke can run backwards. Keep equal-time source order while chasing by time.
+        for event in sorted(self.events, key=lambda item: item.time):
+            if event.type not in kinds:
+                continue
             control = event.control if event.type == "control_change" else 0
             if event.time < self._start:
                 prior_state[(event.channel, event.type, control)] = (event.value, seq)
@@ -324,7 +329,7 @@ class MidiPortOut(NotePlayer):
         # starting mid-song restores the latest program, expression, bank and bend already in effect
         for key, (value, _order) in sorted(prior_state.items(), key=lambda item: item[1][1]):
             channel, event_type, control = key
-            scheduled.append((0.0, 0, kinds[event_type], value, channel, 0, control, seq))
+            scheduled.append((0.0, -1, kinds[event_type], value, channel, 0, control, seq))
             seq += 1
         for pitch, start, duration, channel, velocity, release_velocity in self._notes:
             end = (start + duration - self._start) / self._speed + self._delay
@@ -350,7 +355,11 @@ class MidiPortOut(NotePlayer):
             if kind in (NOTE_ON, NOTE_OFF):
                 self._send(kind, value, velocity, channel)
             elif kind == CONTROL_CHANGE:
-                self.port.send([CONTROL_CHANGE | channel, control, value])
+                if control == 7:
+                    self._automated_volumes[channel] = value
+                    self._send_volume(channel)
+                else:
+                    self.port.send([CONTROL_CHANGE | channel, control, value])
                 if control == 64:
                     self._pedals[channel] = value
             elif kind == PROGRAM_CHANGE:

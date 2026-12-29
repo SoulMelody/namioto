@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """MIDI import, merge, adoption and MIDI file export on the main window."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -20,8 +21,10 @@ if TYPE_CHECKING:
 def _project_filter() -> str:
     return i18n.tr("Namioto project (*{suffix})", suffix=project.SUFFIX)
 
+
 def _midi_filter() -> str:
     return i18n.tr("MIDI file ({patterns})", patterns=" ".join(f"*{suffix}" for suffix in midi.SUFFIXES))
+
 
 class MidiSessionMixin:
     def _on_export_midi(self: MainWindow) -> bool:
@@ -201,6 +204,7 @@ class MidiSessionMixin:
                 velocity=note.note.velocity,
                 release_velocity=note.note.release_velocity,
                 track=note.note.track,
+                seq=note.note.seq,
             )
             for note in self.view.notes()
         )
