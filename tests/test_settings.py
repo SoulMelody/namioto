@@ -52,7 +52,7 @@ def test_the_tone_and_the_sync_start_neutral() -> None:
     settings = store.Settings()
     assert settings.audio.pitch_semitones == 0.0
     assert settings.audio.eq_bands == (0.0,) * 10
-    assert settings.mtc.framerate == ""
+    assert settings.mtc.framerate == "30"
     assert settings.mtc.input_port == ""
     assert settings.mtc.output_port == ""
 
@@ -94,7 +94,7 @@ def test_a_bad_equaliser_curve_is_brought_back(settings_file, written, kept) -> 
 
 def test_an_unknown_frame_rate_is_not_guessed(settings_file) -> None:
     settings_file.write_text(json.dumps({"mtc": {"framerate": "23.976"}}))
-    assert store.get_value(store.load(), "mtc", "framerate") == ""
+    assert store.get_value(store.load(), "mtc", "framerate") == "30"
 
 
 def test_an_old_file_without_the_new_sections_still_loads(settings_file) -> None:
@@ -102,7 +102,7 @@ def test_an_old_file_without_the_new_sections_still_loads(settings_file) -> None
     loaded = store.load()
     assert store.get_value(loaded, "audio", "pitch_semitones") == 0.0
     assert store.get_value(loaded, "audio", "eq_bands") == (0.0,) * 10
-    assert store.get_value(loaded, "mtc", "framerate") == ""
+    assert store.get_value(loaded, "mtc", "framerate") == "30"
 
 
 def test_the_default_path_is_the_config_directory(monkeypatch) -> None:

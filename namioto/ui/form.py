@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from namioto import midi_port
 from namioto.analysis import devices
 from namioto.i18n import tr
 from namioto.params import Field
@@ -186,12 +187,38 @@ def field_editor(value: Any, field: Field) -> tuple[QWidget, Callable[[], Any], 
     elif field.kind == "secret":
         widget = QLineEdit()
         widget.setEchoMode(QLineEdit.EchoMode.Password)
+    elif field.kind == "port":
+        return port_editor(value, "output" if field.name == "output_port" else "input")
     elif field.kind == "floats":
         return curve_editor(value, field)
     else:
         raise TypeError(f"no editor for a {field.kind} field")
     _write(widget, value)
     return widget, lambda widget=widget: _read(widget), lambda new, widget=widget: _write(widget, new)
+
+
+def port_editor(value: Any, direction: str):
+    """An editable dropdown over the machine's MIDI ports, plus a blank entry for unset.
+
+    Editable so a port remembered in settings still survives and can be saved even while that
+    device is unplugged; the dropdown offers every port present right now.
+    """
+    widget = QComboBox()
+    widget.setEditable(True)
+    widget.addItem("", "")
+    names = midi_port.output_names() if direction == "output" else midi_port.input_names()
+    for name in names:
+        if widget.findText(name) < 0:
+            widget.addItem(name, name)
+    text = str(value or "")
+    if text and widget.findText(text) < 0:
+        widget.addItem(text, text)
+    widget.lineEdit().setText(text)
+    return (
+        widget,
+        lambda widget=widget: widget.lineEdit().text().strip(),
+        lambda new, widget=widget: widget.lineEdit().setText(str(new or "")),
+    )
 
 
 def combo_editor(entries: Sequence[tuple[str, Any]], value: Any):

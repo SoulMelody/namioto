@@ -32,7 +32,7 @@ class Field:
     """One parameter: its default, how to read it back, and how a form shows it."""
 
     name: str
-    kind: str  # bool, int, float, floats, choice, device, text, secret or style
+    kind: str  # bool, int, float, floats, choice, device, port, text, secret or style
     default: Any
     caption: str
     tooltip: str = ""

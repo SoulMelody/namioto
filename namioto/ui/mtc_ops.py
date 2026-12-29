@@ -6,9 +6,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
-from PySide6.QtWidgets import QInputDialog
-
-from namioto import i18n, midi_port
+from namioto import i18n
 from namioto.mtc import Rate
 
 if TYPE_CHECKING:
@@ -44,60 +42,32 @@ MTC_TRIM_LIMIT = 0.05  # any more than 5% and the correction is heard as a wobbl
 
 class MtcMixin:
     def _mtc_rate(self: MainWindow) -> Rate | None:
-        """The frame rate the settings name, or None when they name none.
-
-        A silent fall back to 25 fps would put a wrong timecode on the wire, which a receiving machine
-        cannot detect, so an unset rate refuses to start instead.
-        """
+        """The frame rate the settings name (default 30 fps, as in WaveTone), or None for an invalid value."""
         return MTC_RATES.get(self.settings.mtc.framerate)
 
     def _choose_midi_port(self: MainWindow, direction: str) -> str:
-        """The port to sync over: the one the settings name, or one picked from what this machine has.
+        """The port named in MTC settings; an unset port refuses with a hint rather than popping a dialog.
 
-        A name in the settings file is the whole point of the two `mtc` port fields - a machine set up
-        once should not ask again on every start - so the dialog only appears when the field is empty
-        or the port it names is gone. A port the user picks is kept, so the next start needs no
-        answer either. `namioto.ui.midi_dialog` picks channels out of a file and
-        `namioto.analysis.devices` picks ONNX providers, so neither is a port picker;
-        `QInputDialog.getItem` is the smallest honest one, and the names come from
-        `namioto.midi_port`, which imports its backend lazily, so a machine with no MIDI backend
-        still starts.
+        Ports are picked once in the settings window's MTC page (dropdowns over the machine's MIDI
+        ports), not in a prompt that interrupts the transport switch.
         """
-        try:
-            names = list(midi_port.output_names() if direction == "output" else midi_port.input_names())
-        except Exception as error:  # a backend that cannot enumerate ports is the same as none
-            self.statusBar().showMessage(i18n.tr("MIDI ports could not be read: {error}", error=error))
-            return ""
-        if not names:
-            message = (
-                "No MIDI output is available on this machine"
-                if direction == "output"
-                else "No MIDI input is available on this machine"
-            )
-            self.statusBar().showMessage(i18n.tr(message))
-            return ""
-        current = self._stored_port(direction)
-        if current in names:
-            return current
-        if current:
-            self.statusBar().showMessage(i18n.tr("MTC port {port} is not on this machine; pick another", port=current))
-        chosen, accepted = QInputDialog.getItem(self, i18n.tr("MTC"), i18n.tr("Port"), names, 0, False)
-        if not accepted or not chosen:
-            return ""
-        self._remember_port(direction, chosen)
-        return chosen
+        port = self._stored_port(direction)
+        if port:
+            return port
+        message = (
+            "Set the MTC output port in the MTC settings first"
+            if direction == "output"
+            else "Set the MTC input port in the MTC settings first"
+        )
+        self.statusBar().showMessage(i18n.tr(message))
+        return ""
 
     def _stored_port(self: MainWindow, direction: str) -> str:
         return getattr(self.settings.mtc, f"{direction}_port")
 
-    def _remember_port(self: MainWindow, direction: str, port: str) -> None:
-        """Keep the port that was picked, so the question is asked once rather than every start.
-
-        `touch` rather than `apply`: this is one field of the settings already in force, and applying
-        the whole lot back would re-enter `_on_settings_changed` in the middle of starting a port.
-        """
-        setattr(self.settings.mtc, f"{direction}_port", port)
-        self.settings_store.touch()
+    def _toggle_mtc_sync(self: MainWindow, checked: bool) -> None:
+        """The Transport menu's one sync switch: follow an external MTC clock while it is on."""
+        self._set_mtc_mode("receive" if checked else "")
 
     def _apply_mtc_settings(self: MainWindow, previous) -> None:
         """A frame rate or port the settings window changed reaches the port that is running.
@@ -123,8 +93,8 @@ class MtcMixin:
     def _set_mtc_mode(self: MainWindow, mode: str) -> None:
         """The one place the sync mode changes: stop what was running, start what was asked for.
 
-        `mode` is "", "send" or "receive"; both menu items are switched to match, so a failed start
-        cannot leave a checked item pointing at a port that never opened.
+        `mode` is "", "send" or "receive"; the Transport menu switch is set to match, so a failed
+        start cannot leave a checked item pointing at a port that never opened.
         """
         if mode == self.mtc_mode:
             self._sync_mtc_actions()
@@ -139,11 +109,9 @@ class MtcMixin:
         self._apply_delay_policy()
 
     def _sync_mtc_actions(self: MainWindow) -> None:
-        send, receive = self._actions.get("mtc-send"), self._actions.get("mtc-receive")
-        if send is not None:
-            send.setChecked(self.mtc_mode == "send")
-        if receive is not None:
-            receive.setChecked(self.mtc_mode == "receive")
+        sync = self._actions.get("mtc-sync")
+        if sync is not None:
+            sync.setChecked(self.mtc_mode == "receive")
 
     def _start_mtc_send(self: MainWindow) -> bool:
         rate = self._mtc_rate()

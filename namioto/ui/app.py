@@ -1370,6 +1370,10 @@ class MainWindow(
         transport_menu.addAction(self._command("loop-a", "Set A", self._set_loop_a))
         transport_menu.addAction(self._command("loop-b", "Set B", self._set_loop_b))
         transport_menu.addAction(self._command("loop-clear", "Clear A-B", self._clear_loop))
+        # WaveTone keeps one sync switch on the transport menu rather than a menu of its own
+        transport_menu.addAction(
+            self._command("mtc-sync", "MTC Sync", self._toggle_mtc_sync, checkable=True)
+        )
 
         tools_menu = self._add_menu(bars, "Tools")
         tempo_menu = self._add_menu(tools_menu, "Tempo")
@@ -1386,16 +1390,6 @@ class MainWindow(
         tools_menu.addAction(self._command("bookmark-add", "Add Bookmark at Playhead", self._add_bookmark))
         tools_menu.addAction(self._command("bookmark-remove", "Remove Nearest Bookmark", self._remove_bookmark))
         tools_menu.addAction(self._command("meter", "Meter…", self._edit_meter))
-
-        sync_menu = self._add_menu(bars, "Sync")
-        send = QAction(self.tr("MTC Send…"), self)
-        send.setCheckable(True)
-        send.triggered.connect(lambda checked: self._set_mtc_mode("send" if checked else ""))
-        sync_menu.addAction(self._register("mtc-send", send, "MTC Send…"))
-        receive = QAction(self.tr("MTC Receive…"), self)
-        receive.setCheckable(True)
-        receive.triggered.connect(lambda checked: self._set_mtc_mode("receive" if checked else ""))
-        sync_menu.addAction(self._register("mtc-receive", receive, "MTC Receive…"))
 
         settings_menu = self._add_menu(bars, "Settings")
         settings_menu.addAction(self._mirror("settings", self.transport.settings_button, "Settings…"))

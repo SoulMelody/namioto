@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QTabWidget
 
-from namioto import qtplugins
+from namioto import midi_port, qtplugins
 from namioto import settings as store
 from namioto.ui.settings_dialog import PAGES, SettingsDialog, system_plugins_can_help
 
@@ -57,6 +57,31 @@ def test_the_audio_page_takes_a_curve_of_any_length() -> None:
     assert window.values().audio.eq_bands == (3.0, -6.0) + (0.0,) * 8
     writes["eq_bands"]((1.0,) * 12)  # more than the ten the engine has: the rest is dropped
     assert window.values().audio.eq_bands == (1.0,) * 10
+
+
+def test_the_mtc_ports_are_dropdowns_over_the_machines_ports(monkeypatch) -> None:
+    monkeypatch.setattr(midi_port, "input_names", lambda: ("MTC In A", "MTC In B"))
+    monkeypatch.setattr(midi_port, "output_names", lambda: ("MTC Out A",))
+    initial = store.Settings()
+    initial.mtc.output_port = "Unplugged Old Port"
+    window = SettingsDialog(initial)
+    editors = {}
+    # find the port editors through the form labels' field mapping
+    for label, field, editor in window._field_labels:
+        if field.name == "input_port":
+            editors["input"] = editor
+        elif field.name == "output_port":
+            editors["output"] = editor
+    assert isinstance(editors["input"], QComboBox) and editors["input"].isEditable()
+    assert isinstance(editors["output"], QComboBox) and editors["output"].isEditable()
+    items = [editors["input"].itemText(i) for i in range(editors["input"].count())]
+    assert items == ["", "MTC In A", "MTC In B"]
+    assert editors["output"].lineEdit().text() == "Unplugged Old Port"
+    assert "Unplugged Old Port" in [
+        editors["output"].itemText(i) for i in range(editors["output"].count())
+    ]
+    editors["input"].lineEdit().setText("MTC In B")
+    assert window.values().mtc.input_port == "MTC In B"
 
 
 def test_the_mtc_page_lists_the_frame_rates_the_port_speaks() -> None:

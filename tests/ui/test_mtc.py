@@ -11,7 +11,6 @@ from __future__ import annotations
 import pytest
 from PySide6.QtWidgets import QInputDialog
 
-from namioto import midi_port
 from namioto import settings as store
 from namioto.mtc import Rate
 from namioto.ui.app import clamp_rate, mtc_correction
@@ -71,13 +70,9 @@ def test_receive_mode_takes_the_playback_delay_out(own_window) -> None:
     assert own_window.player.delay_ms == 40
 
 
-def test_a_send_without_a_frame_rate_is_refused_rather_than_guessed(own_window) -> None:
-    # an empty rate is what a settings file that names none gives now that the section exists
-    assert own_window._mtc_rate() is None
-    own_window._set_mtc_mode("send")
-    assert own_window.mtc_mode == ""  # nothing started, rather than a silent 25 fps fallback
-    assert own_window._actions["mtc-send"].isChecked() is False
-    assert "frame rate" in own_window.statusBar().currentMessage()
+def test_the_default_frame_rate_is_30fps_like_wavetone(own_window) -> None:
+    assert own_window.settings.mtc.framerate == "30"
+    assert own_window._mtc_rate() is Rate.FPS_30
 
 
 def test_the_settings_name_the_rate_the_port_speaks(own_window) -> None:
@@ -85,34 +80,40 @@ def test_the_settings_name_the_rate_the_port_speaks(own_window) -> None:
     assert own_window._mtc_rate() is Rate.FPS_25
 
 
-def test_an_empty_rate_is_still_none(own_window) -> None:
-    own_window.settings.mtc.framerate = ""
-    assert own_window._mtc_rate() is None
+def test_an_old_empty_or_invalid_stored_rate_loads_as_30fps() -> None:
+    assert store.from_dict({"mtc": {"framerate": ""}}).mtc.framerate == "30"
+    assert store.from_dict({"mtc": {"framerate": "23.976"}}).mtc.framerate == "30"
 
 
 def test_a_named_port_is_used_without_asking(own_window, monkeypatch) -> None:
-    monkeypatch.setattr(midi_port, "output_names", lambda: ("IAC Driver", "Other"))
-    asked = []
-    monkeypatch.setattr(QInputDialog, "getItem", lambda *args, **kwargs: asked.append(args) or ("", False))
+    monkeypatch.setattr(
+        QInputDialog,
+        "getItem",
+        lambda *args, **kwargs: pytest.fail("the transport switch must not pop a port picker"),
+    )
     own_window.settings.mtc.output_port = "IAC Driver"
     assert own_window._choose_midi_port("output") == "IAC Driver"
-    assert asked == []
 
 
-def test_a_picked_port_is_kept_for_the_next_start(own_window, monkeypatch) -> None:
-    monkeypatch.setattr(midi_port, "input_names", lambda: ("IAC Driver", "Other"))
-    monkeypatch.setattr(QInputDialog, "getItem", lambda *args, **kwargs: ("Other", True))
+def test_an_unset_port_sends_the_user_to_settings_instead_of_popping_a_picker(own_window, monkeypatch) -> None:
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *args, **kwargs: pytest.fail("no port popup"))
     own_window.settings.mtc.input_port = ""
-    assert own_window._choose_midi_port("input") == "Other"
-    assert own_window.settings.mtc.input_port == "Other"
+    assert own_window._choose_midi_port("input") == ""
+    assert "MTC" in own_window.statusBar().currentMessage()
 
 
-def test_a_port_that_is_gone_is_asked_for_again(own_window, monkeypatch) -> None:
-    monkeypatch.setattr(midi_port, "output_names", lambda: ("Other",))
-    monkeypatch.setattr(QInputDialog, "getItem", lambda *args, **kwargs: ("Other", True))
-    own_window.settings.mtc.output_port = "IAC Driver"
-    assert own_window._choose_midi_port("output") == "Other"
-    assert own_window.settings.mtc.output_port == "Other"
+def test_the_transport_menu_sync_switch_turns_receive_on_and_off(own_window, monkeypatch) -> None:
+    started = []
+    monkeypatch.setattr(own_window.mtc, "start_receive", lambda port: started.append(port) or True)
+    monkeypatch.setattr(own_window.mtc, "stop", lambda: None)
+    own_window.settings.mtc.input_port = "IAC Driver"
+    switch = own_window._actions["mtc-sync"]
+    assert switch.isCheckable() and not switch.isChecked()
+
+    switch.trigger()
+    assert own_window.mtc_mode == "receive" and switch.isChecked() and started == ["IAC Driver"]
+    switch.trigger()
+    assert own_window.mtc_mode == "" and not switch.isChecked()
 
 
 def test_a_new_frame_rate_restarts_the_running_port(own_window, monkeypatch) -> None:
