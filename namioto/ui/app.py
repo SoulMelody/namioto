@@ -1369,6 +1369,7 @@ class MainWindow(QMainWindow):
             "notes": notes,
             "tempo": self.view.tempo,
             "wavetone": self.settings.midi.wavetone,
+            "meter_map": self.view.meter_map,
         }
 
     def export_midi(self, path: str | Path) -> bool:
@@ -1471,14 +1472,18 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(i18n.tr("The transcription found no notes in the loaded audio"))
             return
         arriving = [
-            (round(pitch), self.view.to_beats(max(0.0, onset)), self.view.to_beats(max(0.0, offset - onset)))
+            (
+                round(pitch),
+                self.view.to_beats(max(0.0, onset)),
+                self.view.to_beats(max(0.0, offset)) - self.view.to_beats(max(0.0, onset)),
+            )
             for onset, offset, pitch in notes
         ]
         channels = list(self.view.channels)
         if not any(channel.channel == 0 for channel in channels):
             channels.append(Channel(name="GAME", channel=0))
         kept = [
-            (note.pitch, note.start, note.duration, note.channel, note.id)
+            (note.pitch, note.start, note.duration, note.channel, note.id, note.note.lyric)
             for note in self.view.notes()
             if note.channel != 0
         ]
@@ -1496,7 +1501,10 @@ class MainWindow(QMainWindow):
         from namioto.channels import free_channel
 
         channels = list(self.view.channels)
-        notes = [(note.pitch, note.start, note.duration, note.channel, note.id) for note in self.view.notes()]
+        notes = [
+            (note.pitch, note.start, note.duration, note.channel, note.id, note.note.lyric)
+            for note in self.view.notes()
+        ]
         placed = 0
         skipped = 0
         for name, program, found in parts:
@@ -1509,7 +1517,7 @@ class MainWindow(QMainWindow):
                 (
                     round(pitch),
                     self.view.to_beats(max(0.0, onset)),
-                    self.view.to_beats(max(0.0, offset - onset)),
+                    self.view.to_beats(max(0.0, offset)) - self.view.to_beats(max(0.0, onset)),
                     number,
                 )
                 for onset, offset, pitch in found

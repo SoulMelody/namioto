@@ -111,11 +111,7 @@ def _verified(folder: pathlib.Path) -> bool:
         if _sha256_file(pt) != EXPECTED_FILE_SHA256["model.pt"]:
             return False
         _VERIFIED_MODELS[key] = pt_stamp
-    return all(
-        _sha256_file(folder / rel) == EXPECTED_FILE_SHA256[rel]
-        for rel in REQUIRED_FILES
-        if rel != "model.pt"
-    )
+    return all(_sha256_file(folder / rel) == EXPECTED_FILE_SHA256[rel] for rel in REQUIRED_FILES if rel != "model.pt")
 
 
 def resolve_model(explicit: str | pathlib.Path | None = None, *, progress=None) -> pathlib.Path:

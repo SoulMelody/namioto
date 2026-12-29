@@ -245,13 +245,34 @@ def load_runs(path: Any) -> dict[str, dict]:
     return {key: run for key, run in runs.items() if isinstance(run, dict) and _notes(run) is not None}
 
 
+def _parts(run: dict) -> list[tuple[str, int, list[tuple[float, float, float]]]]:
+    """The instrument parts of one stored run, or [] when it kept none (or an older file wrote none)."""
+    parts = run.get("parts")
+    if not isinstance(parts, list):
+        return []
+    found = []
+    for item in parts:
+        try:
+            name, program, notes = item
+            found.append((str(name), int(program), _notes({"notes": notes}) or []))
+        except (TypeError, ValueError):
+            return []
+    return found
+
+
 def find_run(path: Any, parameters: Any) -> list[tuple[float, float, float]] | None:
     """The notes a run with these exact inputs already found, or None when there is no such run."""
     found = load_runs(path).get(run_key(path, parameters))
     return _notes(found) if found else None
 
 
-def save_run(path: Any, parameters: Any, notes) -> pathlib.Path:
+def find_parts(path: Any, parameters: Any) -> list[tuple[str, int, list[tuple[float, float, float]]]]:
+    """The instrument parts a run with these exact inputs saved alongside its flat notes."""
+    found = load_runs(path).get(run_key(path, parameters))
+    return _parts(found) if found else []
+
+
+def save_run(path: Any, parameters: Any, notes, parts=None) -> pathlib.Path:
     """Keep one entry per run key: running the same thing again replaces what it found last time."""
     runs = load_runs(path)
     runs[run_key(path, parameters)] = {
@@ -259,6 +280,17 @@ def save_run(path: Any, parameters: Any, notes) -> pathlib.Path:
         "parameters": coerce_parameters(parameters),
         "notes": [
             [round(float(onset), 4), round(float(offset), 4), round(float(pitch), 4)] for onset, offset, pitch in notes
+        ],
+        "parts": [
+            [
+                str(name),
+                int(program),
+                [
+                    [round(float(onset), 4), round(float(offset), 4), round(float(pitch), 4)]
+                    for onset, offset, pitch in part_notes
+                ],
+            ]
+            for name, program, part_notes in (parts or ())
         ],
     }
     payload = {"version": STORE_VERSION, "audio": str(resolved(path)), "runs": runs}

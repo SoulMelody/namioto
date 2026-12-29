@@ -155,10 +155,14 @@ def run_key(path: Any, words: Sequence[str], parameters: Any) -> str:
         if tifa_fa.supports(values["language"])
         else omniasr_aligner.REVISION
     )
+    model_dir = str(values["model_dir"] or "").strip()
     identity = {
         "audio": list(file_stamp(path)),
         "words": list(words),
         "model": backend_id,
+        # custom weights change what the model computes just as a new revision does; only fold
+        # them in when set so default-model runs keep their existing keys
+        "model_dir": str(pathlib.Path(model_dir).expanduser().resolve()) if model_dir else "",
         "parameters": {
             item.name: values[item.name]
             for item in PARAMETERS
@@ -309,9 +313,7 @@ def _run_alignment(
     return _align_song(model, path, words, language, queue)
 
 
-def _anchors_from_note_starts(
-    words: Sequence[str], starts: Sequence[float]
-) -> list[tuple[float, float] | None]:
+def _anchors_from_note_starts(words: Sequence[str], starts: Sequence[float]) -> list[tuple[float, float] | None]:
     """Fallback coarse spans evenly spread between the first and last note start."""
     first, last = float(starts[0]), float(starts[-1])
     step = (last - first) / max(1, len(words))

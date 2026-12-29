@@ -106,8 +106,7 @@ def test_chinese_routes_to_tifa_and_japanese_to_omniasr(tmp_path, monkeypatch) -
         omniasr_aligner,
         "align",
         lambda m, p, text, lang: (
-            calls.append(f"omnia:{lang}")
-            or [omniasr_aligner.Unit(c, i, i + 0.5) for i, c in enumerate(text.split())]
+            calls.append(f"omnia:{lang}") or [omniasr_aligner.Unit(c, i, i + 0.5) for i, c in enumerate(text.split())]
         ),
     )
 

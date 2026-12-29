@@ -65,10 +65,7 @@ def test_verified_checks_every_required_file_sha256(tmp_path, monkeypatch) -> No
     folder.mkdir()
     (folder / "model.pt").write_bytes(b"weights")
     (folder / "config.yaml").write_bytes(b"model: {}")
-    hashes = {
-        name: hashlib.sha256((folder / name).read_bytes()).hexdigest()
-        for name in ("model.pt", "config.yaml")
-    }
+    hashes = {name: hashlib.sha256((folder / name).read_bytes()).hexdigest() for name in ("model.pt", "config.yaml")}
     monkeypatch.setattr(tifa_fa, "EXPECTED_FILE_SHA256", hashes)
 
     assert tifa_fa._verified(folder)

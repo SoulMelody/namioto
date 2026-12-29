@@ -269,11 +269,15 @@ class TranscriptionDialog(QDialog):
                     return
                 self._stems = stems
                 self._log_line(tr("stems reused: {names}", names=", ".join(sorted(stems))))
-        cached = transcription.find_run(self._input, self._parameters)
-        if cached is not None and self._use_cache(len(cached)):
-            self._log_line(tr("saved run reused: {count} notes", count=len(cached)))
-            self._settle(cached, save=False)
-            return
+        # only look up a cached run once the input is final: with separation still to run, the
+        # mix at self._input is not what this run will transcribe
+        if not self._separation_parameters["enabled"] or self._stems is not None:
+            cached = transcription.find_run(self._input, self._parameters)
+            if cached is not None and self._use_cache(len(cached)):
+                self._parts = transcription.find_parts(self._input, self._parameters)
+                self._log_line(tr("saved run reused: {count} notes", count=len(cached)))
+                self._settle(cached, save=False)
+                return
         # two branches, not a chain: either the separation stage comes first or the mix is transcribed
         if self._separation_parameters["enabled"] and self._stems is None:
             self._launch_separation()
@@ -390,6 +394,7 @@ class TranscriptionDialog(QDialog):
         self._log_line(tr("Transcribing the {stem} stem", stem=tr(self._input.stem)))
         cached = transcription.find_run(self._input, self._parameters)
         if cached is not None and self._use_cache(len(cached)):
+            self._parts = transcription.find_parts(self._input, self._parameters)
             self._log_line(tr("saved run reused: {count} notes", count=len(cached)))
             self._settle(cached, save=False)
             return
@@ -424,7 +429,8 @@ class TranscriptionDialog(QDialog):
         self._notes = self._snapped(notes)
         if save:
             try:
-                transcription.save_run(self._input, self._parameters, notes)  # raw: the grid is applied here
+                # raw: the grid is applied here
+                transcription.save_run(self._input, self._parameters, notes, self._parts)
             except OSError as error:
                 self._log_line(tr("the result could not be saved: {error}", error=error))
         self.progress.setRange(0, 1)
