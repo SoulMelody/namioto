@@ -294,6 +294,7 @@ def extract(
     d3pm_ts: Sequence[float] | None = None,
     silence_slice: bool = True,
     progress: Callable[[int, int], None] | None = None,
+    time_range: tuple[float, float] | None = None,
 ) -> list[Note]:
     """Extract the notes of one audio file as (onset, offset, pitch) in seconds.
 
@@ -317,7 +318,12 @@ def extract(
     presence_threshold = np.array(est_threshold, dtype=np.float32)
     slicer = Slicer(sr=backend.sr, threshold=-40.0, min_length=1000, min_interval=200, max_sil_kept=100)
 
-    waveform, _ = librosa.load(path, sr=backend.sr, mono=True)
+    if time_range is None:
+        waveform, _ = librosa.load(path, sr=backend.sr, mono=True)
+    else:
+        from namioto.analysis.transcription import load_excerpt
+
+        waveform = load_excerpt(path, time_range, backend.sr)
     if waveform.size == 0:
         return []
     raw_chunks = [{"offset": 0, "waveform": waveform}] if not silence_slice else slicer.slice(waveform)
@@ -382,7 +388,11 @@ def extract(
                 notes.extend(run_batch([chunk]))
         if progress is not None:
             progress(min(start + len(batch), len(chunks)), len(chunks))
-    return merge_notes(notes)
+    merged = merge_notes(notes)
+    if time_range is None:
+        return merged
+    origin, end = time_range
+    return [(origin + a, min(origin + b, end), p) for a, b, p in merged if origin + a < end]
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

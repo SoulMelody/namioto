@@ -123,9 +123,30 @@ and adds it on export. Disable it for ordinary MIDI exchange with other tools.
 
 ## Transcription
 
-The wand opens the transcription window. **Engine** picks GAME for one singing voice or MuScriptor
-for instrument parts; both run in a process of their own, with their log and progress in the window,
-and a finished run inserts its notes into channel 0.
+The wand transcribes the whole recording. GAME inserts a vocal line on channel 0.
+MuScriptor places instrument parts on new channels.
+
+### Transcribe a passage
+
+1. Choose the destination channel. Hold `Shift` and drag on the time ruler in either direction.
+2. Right-click the ruler and choose **Transcribe Selection…**, or use **Tools → Transcribe Selection…**.
+   With no ruler selection, the dialog uses the span of selected notes, then A and B, then
+   five seconds from the playhead. You can edit both times in seconds before starting.
+3. Choose GAME or MuScriptor. The default replaces the current channel inside the displayed
+   interval. For separate MuScriptor parts, check **Add each instrument on a new channel**.
+4. Click **Transcribe**. If the interval already contains notes on the target channel,
+   confirm the replacement. Cancelled runs and empty results keep the project unchanged.
+
+A note crossing an edge keeps its portion outside the selection. If both ends survive, the
+first fragment keeps the lyric and the second gets a fresh ID. Controller events stay in place.
+Quantization follows the project tempo map and grid offset. One undo restores the entire edit.
+
+Right-click the ruler and choose **Clear time selection** to remove the highlight. In
+**View → Audio Sources**, **Transcribe selection only** uses the ruler selection, selected
+notes or A–B interval on the chosen source. You can turn off looping and keep using the two endpoints.
+
+With **Separate first**, Namioto reads the passage from a cached full-length stem if one
+exists. Otherwise it separates only the requested interval and caches those clips separately.
 
 ### Separate the source first
 

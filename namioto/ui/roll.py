@@ -1940,11 +1940,17 @@ class PianoRollView(QGraphicsView):
 
 
 class TimelineRuler(ViewportStrip):
+    view: PianoRollView
+    transcribe_requested = Signal()
+
     def __init__(self, view: PianoRollView):
         super().__init__(view)
         self._last_x: float | None = None
         self._press_x = 0.0
         self._moved = False
+        self._selection_drag = False
+        self.selection_range: tuple[float, float] | None = None
+        self.setToolTip(tr("Shift-drag to select a time range. Right-click to transcribe it."))
         self.setFixedHeight(RULER_HEIGHT)
         self.setCursor(Qt.CursorShape.SizeHorCursor)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -1961,6 +1967,12 @@ class TimelineRuler(ViewportStrip):
         font = QFont()
         font.setPixelSize(10)
         painter.setFont(font)
+
+        if self.selection_range is not None:
+            start, end = self.selection_range
+            x1 = left_offset + self.view.mapFromScene(QPointF(self.view.to_beats(start), 0)).x()
+            x2 = left_offset + self.view.mapFromScene(QPointF(self.view.to_beats(end), 0)).x()
+            painter.fillRect(QRect(x1, 0, max(1, x2 - x1), self.height()), QColor(65, 145, 222, 65))
 
         left = self.view.mapToScene(QPoint(0, 0)).x()
         right = self.view.mapToScene(QPoint(viewport.width(), 0)).x()
@@ -2012,11 +2024,33 @@ class TimelineRuler(ViewportStrip):
         change = menu.addAction(tr("Set the tempo from this bar…"))
         remove = menu.addAction(tr("Remove the tempo change here"))
         remove.setEnabled(any(point.beat > 0.0 and abs(point.beat - beat) < 1e-6 for point in tempo.points))
+        menu.addSeparator()
+        transcribe = menu.addAction(tr("Transcribe Selection…"))
+        clear = menu.addAction(tr("Clear time selection"))
+        clear.setEnabled(self.selection_range is not None)
         chosen = menu.exec(self.mapToGlobal(position))
-        if chosen is change:
+        if chosen is transcribe:
+            self.transcribe_requested.emit()
+        elif chosen is clear:
+            self.clear_selection()
+        elif chosen is change:
             self._ask_tempo(beat)
         elif chosen is remove:
             self.view.set_tempo_map(tempo.without(beat), tr("Remove tempo change"))
+
+    def clear_selection(self) -> None:
+        self.selection_range = None
+        self.update()
+
+    def _select_to(self, x: float) -> None:
+        origin = self.origin().x()
+        first = self.view.seconds_at_viewport_x(self._press_x - origin)
+        last = self.view.seconds_at_viewport_x(x - origin)
+        if abs(x - self._press_x) <= CLICK_SLOP_PX or first == last:
+            self.clear_selection()
+            return
+        self.selection_range = (min(first, last), max(first, last))
+        self.update()
 
     def _ask_tempo(self, beat: float) -> None:
         bpm, accepted = QInputDialog.getDouble(
@@ -2036,6 +2070,9 @@ class TimelineRuler(ViewportStrip):
             self._last_x = event.position().x()
             self._press_x = self._last_x
             self._moved = False
+            self._selection_drag = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+            if self._selection_drag:
+                self.clear_selection()
 
     def mouseDoubleClickEvent(self, event) -> None:
         self.mousePressEvent(event)  # a quick second click on the ruler seeks like the first
@@ -2048,15 +2085,21 @@ class TimelineRuler(ViewportStrip):
             if abs(position - self._press_x) <= CLICK_SLOP_PX:
                 return  # still a click: a pixel of jitter must not scroll the roll
             self._moved = True
+        if self._selection_drag:
+            self._select_to(position)
+            return
         hbar = self.view.horizontalScrollBar()
         hbar.setValue(hbar.value() - int(position - self._last_x))
         self._last_x = position
 
     def mouseReleaseEvent(self, event) -> None:
-        if self._last_x is not None and not self._moved:  # a click moves the cursor, a drag scrolls
+        if self._last_x is not None and self._selection_drag:
+            self._select_to(event.position().x())
+        elif self._last_x is not None and not self._moved:  # a click moves the cursor, a drag scrolls
             x = event.position().x() - self.origin().x()
             self.view.seek_requested.emit(self.view.seconds_at_viewport_x(x))
         self._last_x = None
+        self._selection_drag = False
 
     def wheelEvent(self, event) -> None:
         hbar = self.view.horizontalScrollBar()

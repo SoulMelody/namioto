@@ -22,6 +22,8 @@ import pathlib
 import sys
 from collections.abc import Callable, Sequence
 
+import numpy as np
+
 from namioto import net
 from namioto.analysis import devices
 from namioto.analysis.notes import Note, Part, quantized_parts, save_parts
@@ -224,6 +226,7 @@ def extract(
     *,
     instruments: Sequence[str] | None = None,
     progress: Callable[[int, int], None] | None = None,
+    time_range: tuple[float, float] | None = None,
 ) -> list[Part]:
     """The notes of one audio file, one part per instrument the model kept.
 
@@ -235,10 +238,17 @@ def extract(
     import torch
     from muscriptor.events import NoteEndEvent, NoteStartEvent, ProgressEvent
 
+    audio = path
+    if time_range is not None:
+        from namioto.analysis.transcription import load_excerpt
+
+        # MuScriptor accepts a mono tensor and its sample rate as well as a path.
+        samples = load_excerpt(path, time_range, 16000)
+        audio = (torch.from_numpy(np.ascontiguousarray(samples)), 16000)
     notes: dict[str, list[Note]] = {}
     with torch.inference_mode():
         events = model.transcribe(
-            path,
+            audio,
             instruments=chosen or None,
             use_sampling=False,
             batch_size=1,
@@ -258,9 +268,14 @@ def extract(
                     raise RuntimeError(
                         f"MuScriptor returned an instrument this program has no program for: {instrument}"
                     )
-                notes.setdefault(instrument, []).append(
-                    (float(start.start_time), float(event.end_time), float(start.pitch))
-                )
+                onset, offset = float(start.start_time), float(event.end_time)
+                if time_range is not None:
+                    origin, end = time_range
+                    onset = max(origin, origin + onset)
+                    offset = min(end, origin + offset)
+                    if offset <= onset:
+                        continue
+                notes.setdefault(instrument, []).append((onset, offset, float(start.pitch)))
             else:
                 raise RuntimeError(f"MuScriptor returned an event this program does not read: {type(event).__name__}")
     return [Part(name, INSTRUMENTS[name], tuple(found)) for name, found in notes.items() if found]

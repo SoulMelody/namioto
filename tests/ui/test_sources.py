@@ -262,6 +262,9 @@ def test_transcribe_stem_engine_and_range_preserve_manual_notes(own_window, monk
         def exec(self):
             return QDialog.DialogCode.Accepted
 
+        def time_range(self):
+            return captured["time_range"]
+
         def notes(self):
             return [(1.5, 2.5, 62.0), (2.5, 5.5, 64.0), (5.5, 7.0, 67.0)]
 
@@ -270,6 +273,7 @@ def test_transcribe_stem_engine_and_range_preserve_manual_notes(own_window, monk
     assert ok is True
     assert captured["engine"] == "muscriptor" and captured["separate_first"] is False
     assert captured["audio"] == str(guitar_path)
+    assert captured["time_range"] == (2.0, 6.0)
 
     items = w.view.notes()
     by_id = {n.id: n for n in items}

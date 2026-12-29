@@ -251,9 +251,13 @@ def stem_key(audio: str) -> str:
     return hashlib.sha1(str(resolved(audio)).encode("utf-8")).hexdigest()
 
 
-def stems_dir(audio: str, model: str) -> pathlib.Path:
-    """One audio file's stems for one model: the file by its identity, the model by its name."""
-    return results_root() / stem_key(audio) / _slug(model)
+def stems_dir(audio: str, model: str, time_range: tuple[float, float] | None = None) -> pathlib.Path:
+    """Keep a partial stem set separate from the full-length stems used for audition."""
+    folder = results_root() / stem_key(audio) / _slug(model)
+    if time_range is None:
+        return folder
+    start, end = time_range
+    return folder / f"clip-{float(start)}-{float(end)}"
 
 
 def normalise_stem_name(raw: str) -> str:
@@ -389,14 +393,14 @@ def _slug(model: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]", "_", model)
 
 
-def find_stems(audio: str, model: str) -> dict[str, pathlib.Path] | None:
+def find_stems(audio: str, model: str, time_range: tuple[float, float] | None = None) -> dict[str, pathlib.Path] | None:
     """The stems a run of this model already wrote for this exact audio, or None when there are none.
 
     The manifest is the whole check: a version another store wrote, another model's directory, a
     changed audio or a missing wav all mean the directory cannot be used, and running the model
     again is cheaper than transcribing a stem of a recording that is no longer there.
     """
-    target = stems_dir(audio, model)
+    target = stems_dir(audio, model, time_range)
     try:
         manifest = json.loads((target / MANIFEST).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -441,7 +445,7 @@ def instrumental(stems: dict[str, Any]) -> tuple[str, Any]:
     return STEM_INSTRUMENTAL, summed
 
 
-def separate(audio: str, parameters: dict, queue) -> None:
+def separate(audio: str, parameters: dict, queue, time_range: tuple[float, float] | None = None) -> None:
     """Separate one audio file, reporting through `queue`: a spawned process's whole job.
 
     The messages are `("log", text)`, `("progress", stage, done, total)`, `("done", {stem: path})`
@@ -452,6 +456,10 @@ def separate(audio: str, parameters: dict, queue) -> None:
     model = model_name(values["model"])
     try:
         try:
+            if time_range is not None:
+                from namioto.analysis.transcription import normalise_time_range
+
+                time_range = normalise_time_range(time_range)
             queue.put(("log", f"separation model {model}"))
             if model not in known_model_names():
                 raise ValueError(f"unknown separation model {model!r}, pick one from pymss's supported model list")
@@ -462,8 +470,9 @@ def separate(audio: str, parameters: dict, queue) -> None:
                 # the download has nothing to report, so the window shows a bar that does not pretend
                 lambda: queue.put(("progress", "download", 0, 0)),
                 lambda done, total, _message: queue.put(("progress", "separating", done, total)),
+                time_range=time_range,
             )
-            written = _write(audio, model, rate, stems)
+            written = _write(audio, model, rate, stems, target=stems_dir(audio, model, time_range))
             for name, path in written.items():
                 queue.put(("log", f"{name} stem at {path}"))
             queue.put(("done", {name: str(path) for name, path in written.items()}))
@@ -490,6 +499,7 @@ def _split(
     device: str,
     notice: Callable[[], None],
     progress: Callable[[int, int, str], None],
+    time_range: tuple[float, float] | None = None,
 ) -> tuple[int, dict[str, Any]]:
     """The audio as a sample rate and its stems: the model's own step, shared by the child and the CLI.
 
@@ -518,7 +528,11 @@ def _split(
         )
         try:
             rate = int(separator.config.audio.get("sample_rate", 44100))
-            mix, _ = pymss.load_audio(audio, sr=rate, mono=False)
+            if time_range is None:
+                mix, _ = pymss.load_audio(audio, sr=rate, mono=False)
+            else:
+                start, end = time_range
+                mix, _ = pymss.load_audio(audio, sr=rate, mono=False, offset=start, duration=end - start)
             results = separator.separate(mix, pbar=False)
         finally:
             separator.close()

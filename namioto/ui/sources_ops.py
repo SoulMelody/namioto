@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtWidgets import QDialog, QFileDialog
 
 from namioto import i18n
-from namioto.analysis import separation
+from namioto.analysis import separation, transcription
 from namioto.ui.song import SongLoader
 from namioto.ui.sources_panel import ORIGINAL_SOURCE, stem_display_name
 from namioto.ui.spectrogram import SpectrumLoader
@@ -266,11 +266,20 @@ class AudioSourcesMixin:
         if source is None:
             self.statusBar().showMessage(i18n.tr("Stem {name} is not available", name=stem_key))
             return False
-        span = range_seconds if range_seconds is not None else (self.state.loop if use_selection else None)
+        try:
+            span = transcription.normalise_time_range(range_seconds)
+        except ValueError:
+            self.statusBar().showMessage(i18n.tr("Choose a valid time range."))
+            return False
+        if span is None and use_selection:
+            span = self._selected_time_range()
         if use_selection and span is None:
-            self.statusBar().showMessage(i18n.tr("Set A and B before re-transcribing a selection"))
+            self.statusBar().showMessage(i18n.tr("Select a time range, select notes, or set A and B first."))
             return False
         channel = target_channel if target_channel is not None else self.view.active_channel
+        if self.view._locked(channel):
+            self.statusBar().showMessage(i18n.tr("Channel {channel} is locked", channel=channel))
+            return False
         chosen_engine = engine if engine is not None else self.sources_panel.engine_for(stem_key)
         dialog = TranscriptionDialog(
             str(source),
@@ -280,9 +289,12 @@ class AudioSourcesMixin:
             offset=self.view.offset,
             engine=chosen_engine,
             separate_first=False,
+            **(self._range_options(span, channel) if span else {}),
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return False
+        if span is not None:
+            span = dialog.time_range()
         found = dialog.notes()
         label = stem_display_name(stem_key)
         return self._adopt_transcription(found, channel=channel, time_range=span, name=label)

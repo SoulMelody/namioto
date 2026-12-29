@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import pathlib
 import time
 import traceback
@@ -152,6 +153,57 @@ def coerce_parameters(values: Any) -> dict[str, Any]:
     return params.coerce_values(PARAMETERS, values)
 
 
+def normalise_time_range(time_range) -> tuple[float, float] | None:
+    """Validate a clip in whole-file seconds before loading a model."""
+    if time_range is None:
+        return None
+    if not isinstance(time_range, (list, tuple)) or len(time_range) != 2:
+        raise ValueError("time range needs a start and end in seconds")
+    try:
+        start, end = map(float, time_range)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("time range needs a start and end in seconds") from None
+    if not math.isfinite(start) or not math.isfinite(end) or start < 0 or end <= start:
+        raise ValueError("time range must be finite and start before its end")
+    return start, end
+
+
+def clip_notes(notes, span: tuple[float, float] | None) -> list[tuple[float, float, float]]:
+    """Intersect absolute note times with a half-open span without moving the time origin."""
+    lo, hi = span or (0.0, math.inf)
+    result = []
+    for onset, offset, pitch in notes:
+        start, end = max(lo, float(onset)), min(hi, float(offset))
+        if end > start:
+            result.append((start, end, float(pitch)))
+    return result
+
+
+def audio_duration(path: str) -> float | None:
+    """Read the source header only. The audio decoder may also accept other formats."""
+    import soundfile as sf
+
+    try:
+        info = sf.info(path)
+    except (OSError, RuntimeError):
+        return None
+    return info.frames / info.samplerate if info.samplerate else None
+
+
+def load_excerpt(path, time_range: tuple[float, float], sample_rate: int):
+    """Decode the selected seconds in the worker at the model's sample rate."""
+    import librosa
+
+    span = normalise_time_range(time_range)
+    if span is None:
+        raise ValueError("missing time range")
+    start, end = span
+    samples, _ = librosa.load(path, sr=sample_rate, mono=True, offset=start, duration=end - start)
+    if not samples.size or samples.size + 1 < (end - start) * sample_rate:
+        raise ValueError("time range extends beyond the audio")
+    return samples
+
+
 def parameter_path() -> pathlib.Path:
     """The preferences side of the tree: the dialog's remembered values sit next to settings.json."""
     return config_dir(PARAMETER_FILE)
@@ -175,7 +227,7 @@ def audio_key(path: Any) -> str:
     return hashlib.sha1(str(resolved(path)).encode("utf-8")).hexdigest()
 
 
-def run_key(path: Any, parameters: Any) -> str:
+def run_key(path: Any, parameters: Any, time_range=None) -> str:
     """What makes two runs the same one: the audio, the device and the model's own inputs.
 
     The grid is not one of them: a quantised run and a raw one are the same model run, so changing
@@ -185,6 +237,7 @@ def run_key(path: Any, parameters: Any) -> str:
     values = coerce_parameters(parameters)
     identity = {
         "audio": list(file_stamp(path)),
+        **({"time_range": normalise_time_range(time_range)} if time_range is not None else {}),
         "device": devices.resolve(values["device"]),
         "parameters": {
             item.name: values[item.name]
@@ -260,23 +313,25 @@ def _parts(run: dict) -> list[tuple[str, int, list[tuple[float, float, float]]]]
     return found
 
 
-def find_run(path: Any, parameters: Any) -> list[tuple[float, float, float]] | None:
-    """The notes a run with these exact inputs already found, or None when there is no such run."""
-    found = load_runs(path).get(run_key(path, parameters))
+def find_run(path: Any, parameters: Any, time_range=None) -> list[tuple[float, float, float]] | None:
+    """The notes a run with these exact inputs and range already found."""
+    found = load_runs(path).get(run_key(path, parameters, time_range))
     return _notes(found) if found else None
 
 
-def find_parts(path: Any, parameters: Any) -> list[tuple[str, int, list[tuple[float, float, float]]]]:
-    """The instrument parts a run with these exact inputs saved alongside its flat notes."""
-    found = load_runs(path).get(run_key(path, parameters))
+def find_parts(path: Any, parameters: Any, time_range=None) -> list[tuple[str, int, list[tuple[float, float, float]]]]:
+    """The instrument parts a run with these exact inputs and range."""
+    found = load_runs(path).get(run_key(path, parameters, time_range))
     return _parts(found) if found else []
 
 
-def save_run(path: Any, parameters: Any, notes, parts=None) -> pathlib.Path:
-    """Keep one entry per run key: running the same thing again replaces what it found last time."""
+def save_run(path: Any, parameters: Any, notes, parts=None, time_range=None) -> pathlib.Path:
+    """Keep one entry per model run and whole-file time range."""
+    time_range = normalise_time_range(time_range)
     runs = load_runs(path)
-    runs[run_key(path, parameters)] = {
+    runs[run_key(path, parameters, time_range)] = {
         "at": int(time.time()),
+        **({"time_range": list(time_range)} if time_range else {}),
         "parameters": coerce_parameters(parameters),
         "notes": [
             [round(float(onset), 4), round(float(offset), 4), round(float(pitch), 4)] for onset, offset, pitch in notes
@@ -297,7 +352,7 @@ def save_run(path: Any, parameters: Any, notes, parts=None) -> pathlib.Path:
     return write_json(payload, _results_path(path))
 
 
-def transcribe(path: str, parameters: dict, queue) -> None:
+def transcribe(path: str, parameters: dict, queue, time_range=None) -> None:
     """Run one engine for one audio file, reporting through `queue`: a spawned process's whole job.
 
     The notes come back as the model found them, before any grid: the tempo, the quantize choice
@@ -309,15 +364,20 @@ def transcribe(path: str, parameters: dict, queue) -> None:
     """
     values = coerce_parameters(parameters)
     try:
+        time_range = normalise_time_range(time_range)
+        if time_range is not None:
+            duration = audio_duration(path)
+            if duration is not None and time_range[1] > duration + 1e-7:
+                raise ValueError("time range extends beyond the audio")
         if values["engine"] == "muscriptor":
-            _transcribe_muscriptor(path, values, queue)
+            _transcribe_muscriptor(path, values, queue, time_range)
         else:
-            _transcribe_game(path, values, queue)
+            _transcribe_game(path, values, queue, time_range)
     except Exception:  # the child must report a crash rather than take the queue down with it
         queue.put(("error", traceback.format_exc()))
 
 
-def _transcribe_game(path: str, values: dict, queue) -> None:
+def _transcribe_game(path: str, values: dict, queue, time_range=None) -> None:
     from namioto.analysis import game
 
     queue.put(("log", f"GAME model {values['size']}"))
@@ -339,12 +399,13 @@ def _transcribe_game(path: str, values: dict, queue) -> None:
         d3pm_steps=values["d3pm_steps"],
         silence_slice=values["silence_slice"],
         progress=lambda done, total: queue.put(("progress", "parts", done, total)),
+        time_range=time_range,
     )
     queue.put(("log", f"{len(notes)} notes"))
     queue.put(("done", notes, []))
 
 
-def _transcribe_muscriptor(path: str, values: dict, queue) -> None:
+def _transcribe_muscriptor(path: str, values: dict, queue, time_range=None) -> None:
     """MuScriptor answers in parts; the editor still takes one flat line, so the parts are joined.
 
     A part keeps its own instrument, but the dialog this process reports to replaces one channel,
@@ -365,6 +426,7 @@ def _transcribe_muscriptor(path: str, values: dict, queue) -> None:
         model,
         path,
         progress=lambda done, total: queue.put(("progress", "parts", done, total)),
+        **({"time_range": time_range} if time_range is not None else {}),
     )
     notes = flatten(parts)
     queue.put(("log", f"{len(parts)} parts, {len(notes)} notes"))

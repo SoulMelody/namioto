@@ -290,6 +290,7 @@ class MainWindow(
         self.view.overtone_highlight = self.settings.editor.overtone_highlight
         self.view.division = editor.division
         self.ruler = TimelineRuler(self.view)
+        self.ruler.transcribe_requested.connect(lambda: self._open_transcription(selection_only=True))
         self.keyboard = PianoKeyboard(self.view)
         self.marker_track = MarkerTrack(self.view)
         self.velocity_editor = VelocityEditor(self.view)
@@ -823,6 +824,7 @@ class MainWindow(
         self.position_timer.stop()
         self._audio_play_pending = False
         self.audio_path = None
+        self.ruler.clear_selection()
         self._harmonic = None
         self._harmonic_fit = None
         self.view.set_spectrum(None)
@@ -920,6 +922,7 @@ class MainWindow(
             self.transport.bpm.setValue(project.FIELD_SPECS[("tempo", "bpm")].default)
             self.transport.grid_offset.setValue(project.FIELD_SPECS[("editor", "grid_offset_ms")].default)
         if new_file:
+            self.ruler.clear_selection()
             # unload the old song right away: keeping it loaded while the new one decodes lets Play
             # start the previous file's audio, only for `song.load` to stop it and reset it to zero
             self._audio_play_pending = False
@@ -1282,6 +1285,9 @@ class MainWindow(
         tempo_menu.addAction(self._command("tempo-compare", "Compare Tempo Estimates…", self._compare_tempo))
         tempo_menu.addAction(self._register("tempo", tempo_action(self), "Tempo analysis…"))
         tools_menu.addAction(self._command("transcribe", "Transcription…", self._open_transcription))
+        tools_menu.addAction(
+            self._command("transcribe-selection", "Transcribe Selection…", lambda: self._open_transcription(True))
+        )
         tools_menu.addAction(self._command("align", "Align Lyrics…", self._open_align))
         tools_menu.addSeparator()
         tools_menu.addAction(self._command("bookmark-add", "Add Bookmark at Playhead", self._add_bookmark))

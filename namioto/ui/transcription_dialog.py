@@ -22,7 +22,10 @@ from dataclasses import replace
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
     QDialog,
+    QDoubleSpinBox,
     QFormLayout,
     QHBoxLayout,
     QLabel,
@@ -38,6 +41,7 @@ from PySide6.QtWidgets import (
 from namioto.analysis import devices, separation, transcription
 from namioto.i18n import tr
 from namioto.params import Field
+from namioto.tempo_map import TempoMap
 from namioto.ui.form import add_row, advanced_section, field_editor
 
 POLL_MS = 100
@@ -51,26 +55,26 @@ TRANSCRIPTION = "transcription"
 SEPARATING = "separating"
 
 
-def start_job(audio: str, parameters: dict):
+def start_job(audio: str, parameters: dict, time_range=None):
     """Spawn the GAME child and the queue it reports on; the one seam the tests replace."""
     context = multiprocessing.get_context("spawn")
     channel = context.Queue()
     process = context.Process(
         target=transcription.transcribe,
-        args=(audio, parameters, channel),
+        args=(audio, parameters, channel, time_range),
         daemon=True,
     )
     process.start()
     return process, channel
 
 
-def start_separation(audio: str, parameters: dict):
+def start_separation(audio: str, parameters: dict, time_range=None):
     """Spawn the separation child and the queue it reports on; the second seam the tests replace."""
     context = multiprocessing.get_context("spawn")
     channel = context.Queue()
     process = context.Process(
         target=separation.separate,
-        args=(audio, parameters, channel),
+        args=(audio, parameters, channel, time_range),
         daemon=True,
     )
     process.start()
@@ -78,10 +82,7 @@ def start_separation(audio: str, parameters: dict):
 
 
 class TranscriptionDialog(QDialog):
-    """The engines' parameters and the run, over one audio file.
-
-    `accept()` means the caller replaces channel 0 with `notes()`; a finished run accepts on its own.
-    """
+    """Options, progress and results for a whole recording or a selected time span."""
 
     def __init__(
         self,
@@ -93,12 +94,24 @@ class TranscriptionDialog(QDialog):
         *,
         engine: str | None = None,
         separate_first: bool | None = None,
+        time_range: tuple[float, float] | None = None,
+        tempo_map: TempoMap | None = None,
+        target_channel: int = 0,
+        target_locked: bool = False,
+        overlaps: Callable[[float, float], bool] | None = None,
+        allow_new_parts: bool = False,
     ):
         super().__init__(parent)
-        self.setWindowTitle(tr("Transcribe"))
+        self.setWindowTitle(tr("Transcribe Selection…") if time_range is not None else tr("Transcribe"))
         self.audio = str(audio)
         self.tempo = float(tempo)
         self.offset = float(offset)
+        self._time_range = transcription.normalise_time_range(time_range)
+        self._tempo_map = tempo_map or TempoMap.single(self.tempo)
+        self._target_channel = target_channel
+        self._target_locked = target_locked
+        self._overlaps = overlaps
+        self._allow_new_parts = allow_new_parts
         self.channel_has_notes = bool(channel_has_notes)
         self._parameters = transcription.load_parameters()
         self._separation_parameters = separation.load_parameters()
@@ -114,6 +127,7 @@ class TranscriptionDialog(QDialog):
         self._stage = TRANSCRIPTION
         self._input = pathlib.Path(self.audio)
         self._stems: dict[str, pathlib.Path] | None = None
+        self._clipped_stem = False
         self._timer = QTimer(self)
         self._timer.setInterval(POLL_MS)
         self._timer.timeout.connect(self._poll)
@@ -153,6 +167,9 @@ class TranscriptionDialog(QDialog):
         layout.addWidget(self.log, 1)
         layout.addLayout(status)
         layout.addLayout(actions)
+        if self._time_range is not None:
+            self.engine_box.currentIndexChanged.connect(self._update_target)
+            self._update_target()
         self._fit()
 
     def parameters(self) -> dict:
@@ -168,6 +185,13 @@ class TranscriptionDialog(QDialog):
 
     def parts(self) -> list[tuple]:
         """The instrument parts, snapped on the same grid as `notes`; empty for a single-voice run."""
+        if self._time_range is not None:
+            parts = []
+            for name, program, notes in self._parts:
+                found = self._local_notes(notes)
+                if found:
+                    parts.append((name, program, found))
+            return parts
         cells = self._parameters["quantize"]
         if not cells:
             return list(self._parts)
@@ -182,11 +206,84 @@ class TranscriptionDialog(QDialog):
         )
         return [(part.name, part.program, list(part.notes)) for part in snapped]
 
+    def time_range(self) -> tuple[float, float] | None:
+        """The whole-file seconds this run will analyze and replace."""
+        return self._time_range
+
+    def _range_controls(self, span: tuple[float, float]) -> QWidget:
+        widget = QWidget()
+        rows = QVBoxLayout(widget)
+        rows.setContentsMargins(0, 0, 0, 0)
+        row = QHBoxLayout()
+        self.range_start = QDoubleSpinBox()
+        self.range_end = QDoubleSpinBox()
+        for box, label, seconds in (
+            (self.range_start, tr("Start (s)"), span[0]),
+            (self.range_end, tr("End (s)"), span[1]),
+        ):
+            box.setDecimals(3)
+            box.setRange(0.0, max(86400.0, span[1]))
+            box.setSingleStep(0.1)
+            box.setValue(seconds)
+            box.setAccessibleName(label)
+            row.addWidget(QLabel(label))
+            row.addWidget(box, 1)
+        rows.addLayout(row)
+        self.target_label = QLabel()
+        rows.addWidget(self.target_label)
+        self.new_parts = QCheckBox(tr("Add each instrument on a new channel"))
+        rows.addWidget(self.new_parts)
+        self.new_parts.toggled.connect(self._update_target)
+        return widget
+
+    def _update_target(self) -> None:
+        enabled = self._allow_new_parts and self.engine_box.currentData() == "muscriptor"
+        self.new_parts.setVisible(enabled)
+        if not enabled:
+            self.new_parts.setChecked(False)
+        if self.new_parts.isChecked():
+            label = tr("Existing channels will stay unchanged.")
+        elif self._target_locked:
+            label = tr("Channel {channel} is locked", channel=self._target_channel)
+        else:
+            label = tr("Replace notes in this range on channel {channel}", channel=self._target_channel)
+        self.target_label.setText(label)
+        self._fit()
+
+    def _read_range(self) -> tuple[float, float]:
+        # Retain sub-millisecond accuracy for untouched ruler and note endpoints.
+        assert self._time_range is not None
+        left, right = self._time_range
+        start, end = self.range_start.value(), self.range_end.value()
+        if abs(start - left) <= 0.0005:
+            start = left
+        if abs(end - right) <= 0.0005:
+            end = right
+        return start, end
+
+    def _local_notes(self, notes) -> list[tuple[float, float, float]]:
+        """Snap absolute beats using the project's tempo changes and clip again at both edges."""
+        span = self._time_range
+        clipped = transcription.clip_notes(notes, span)
+        cells = self._parameters["quantize"]
+        if not cells:
+            return clipped
+        tempo = self._tempo_map
+        origin = tempo.beats_at(self.offset)
+
+        def snapped(seconds: float) -> float:
+            cell = round((tempo.beats_at(seconds) - origin) * cells)
+            return tempo.seconds_at(origin + cell / cells)
+
+        return transcription.clip_notes(((snapped(a), snapped(b), p) for a, b, p in clipped), span)
+
     def _build_form(self) -> QWidget:
         widget = QWidget()
         widget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
+        if self._time_range is not None:
+            layout.addWidget(self._range_controls(self._time_range))
         for advanced in (False, True):
             items = [item for item in transcription.PARAMETERS if (item.name in ADVANCED) is advanced]
             if not items:
@@ -196,6 +293,12 @@ class TranscriptionDialog(QDialog):
             for item in items:
                 editor, read, write = field_editor(self._parameters[item.name], item)
                 add_row(form, editor, item)
+                if self._time_range is not None:
+                    if item.name == "engine" and isinstance(editor, QComboBox):
+                        self.engine_box = editor
+                    if item.name == "estimate_phase":
+                        editor.setEnabled(False)
+                        editor.setToolTip(tr("Selection quantization uses the current project grid."))
                 self._fields.append((item, read, write))
             if advanced:
                 heading = advanced_section(form)
@@ -247,16 +350,27 @@ class TranscriptionDialog(QDialog):
         self.setFixedSize(self.sizeHint())
 
     def _confirm_target(self) -> bool:
-        if not self.channel_has_notes:
-            return True
-        return (
-            QMessageBox.question(
-                self,
-                tr("Transcribe"),
-                tr("Channel 0 already has notes. Replace them with the transcription?"),
+        if self._time_range is None:
+            if not self.channel_has_notes:
+                return True
+            text = tr("Channel 0 already has notes. Replace them with the transcription?")
+        else:
+            if self.new_parts.isChecked():
+                return True
+            if self._target_locked:
+                self._fail(tr("Channel {channel} is locked", channel=self._target_channel))
+                return False
+            start, end = self._time_range
+            occupied = self._overlaps(start, end) if self._overlaps else self.channel_has_notes
+            if not occupied:
+                return True
+            text = tr(
+                "Replace notes on channel {channel} between {start:.3f} and {end:.3f} seconds?",
+                channel=self._target_channel,
+                start=start,
+                end=end,
             )
-            == QMessageBox.StandardButton.Yes
-        )
+        return QMessageBox.question(self, tr("Transcribe"), text) == QMessageBox.StandardButton.Yes
 
     def _close_or_cancel(self) -> None:
         """The one button closes the window when idle and stops a running model when it is not."""
@@ -276,20 +390,36 @@ class TranscriptionDialog(QDialog):
         self._set_running(False)
 
     def _start(self) -> None:
+        self.log.clear()
+        if self._time_range is not None:
+            start, end = self._read_range()
+            if end <= start:
+                self._fail(tr("Choose a valid time range."))
+                return
+            duration = transcription.audio_duration(self.audio)
+            if duration is not None and end > duration + 1e-7:
+                self._fail(tr("The recording ends at {end:.3f} seconds. Shorten the selection.", end=duration))
+                return
+            self._time_range = (start, end)
         if not self._confirm_target():
             return
-        self.log.clear()
+        self._notes = []
+        self._parts = []
         self._parameters = self.parameters()
         transcription.save_parameters(self._parameters)
         self._separation_parameters = self.separation_parameters()
         separation.save_parameters(self._separation_parameters)
         # the input this run transcribes: the mix, or the stem a previous separation already wrote
         self._stems = None
+        self._clipped_stem = False
         self._input = pathlib.Path(self.audio)
         if self._separation_parameters["enabled"]:
             # the override a shell sets wins here too, so the stems looked for are the ones written
             model = separation.model_name(self._separation_parameters["model"])
             stems = separation.find_stems(self.audio, model)
+            if stems is None and self._time_range is not None:
+                self._clipped_stem = True
+                stems = separation.find_stems(self.audio, model, self._time_range)
             if stems is not None:
                 try:
                     self._input = transcription.input_for(self._parameters["engine"], stems)
@@ -301,9 +431,9 @@ class TranscriptionDialog(QDialog):
         # only look up a cached run once the input is final: with separation still to run, the
         # mix at self._input is not what this run will transcribe
         if not self._separation_parameters["enabled"] or self._stems is not None:
-            cached = transcription.find_run(self._input, self._parameters)
+            cached = transcription.find_run(self._input, self._parameters, self._time_range)
             if cached is not None and self._use_cache(len(cached)):
-                self._parts = transcription.find_parts(self._input, self._parameters)
+                self._parts = transcription.find_parts(self._input, self._parameters, self._time_range)
                 self._log_line(tr("saved run reused: {count} notes", count=len(cached)))
                 self._settle(cached, save=False)
                 return
@@ -339,7 +469,10 @@ class TranscriptionDialog(QDialog):
         self._set_running(True)
         self._log_line(tr("Separating {name} …", name=pathlib.Path(self.audio).name))
         try:
-            self._process, self._queue = start_separation(self.audio, self._separation_parameters)
+            if self._time_range is None:
+                self._process, self._queue = start_separation(self.audio, self._separation_parameters)
+            else:
+                self._process, self._queue = start_separation(self.audio, self._separation_parameters, self._time_range)
         except Exception as error:  # a child that cannot start must not leave the form stuck
             self._fail(f"{type(error).__name__}: {error}")
             return
@@ -358,10 +491,15 @@ class TranscriptionDialog(QDialog):
         self._downloading = False
         self.progress.setRange(0, 1)
         self.progress.setValue(0)
-        self.progress_label.setText(tr("Starting GAME …"))
+        self.progress_label.setText(
+            tr("Starting GAME …") if self._parameters["engine"] == "game" else tr("Starting MuScriptor …")
+        )
         self._set_running(True)
         try:
-            self._process, self._queue = start_job(str(self._input), self._parameters)
+            if self._time_range is None or self._clipped_stem:
+                self._process, self._queue = start_job(str(self._input), self._parameters)
+            else:
+                self._process, self._queue = start_job(str(self._input), self._parameters, self._time_range)
         except Exception as error:  # a child that cannot start must not leave the form stuck
             self._fail(f"{type(error).__name__}: {error}")
             return
@@ -401,7 +539,20 @@ class TranscriptionDialog(QDialog):
                 self._settle_separation(dict(message[1]))
             else:
                 self._parts = list(message[2]) if len(message) > 2 else []
-                self._settle(list(message[1]), save=True)
+                found = list(message[1])
+                # A freshly split excerpt starts at zero. Cache its answer in song time like
+                # all other runs, so the cache path never adds the selection start twice.
+                if self._clipped_stem and self._time_range is not None:
+                    start = self._time_range[0]
+
+                    def in_song(notes):
+                        return transcription.clip_notes(
+                            ((a + start, b + start, p) for a, b, p in notes), self._time_range
+                        )
+
+                    found = in_song(found)
+                    self._parts = [(name, program, in_song(notes)) for name, program, notes in self._parts]
+                self._settle(found, save=True)
         elif kind == "error":
             self._fail(message[1])
 
@@ -421,9 +572,9 @@ class TranscriptionDialog(QDialog):
             self._fail(str(error))
             return
         self._log_line(tr("Transcribing the {stem} stem", stem=tr(self._input.stem)))
-        cached = transcription.find_run(self._input, self._parameters)
+        cached = transcription.find_run(self._input, self._parameters, self._time_range)
         if cached is not None and self._use_cache(len(cached)):
-            self._parts = transcription.find_parts(self._input, self._parameters)
+            self._parts = transcription.find_parts(self._input, self._parameters, self._time_range)
             self._log_line(tr("saved run reused: {count} notes", count=len(cached)))
             self._settle(cached, save=False)
             return
@@ -455,11 +606,14 @@ class TranscriptionDialog(QDialog):
         self._timer.stop()
         self._process = None
         self._queue = None
-        self._notes = self._snapped(notes)
+        self._notes = self._snapped(notes) if self._time_range is None else self._local_notes(notes)
+        if self._time_range is not None and self.new_parts.isChecked() and self._notes and not self.parts():
+            self._fail(tr("No instrument parts available. Run the model again to create new channels."))
+            return
         if save:
             try:
                 # raw: the grid is applied here
-                transcription.save_run(self._input, self._parameters, notes, self._parts)
+                transcription.save_run(self._input, self._parameters, notes, self._parts, time_range=self._time_range)
             except OSError as error:
                 self._log_line(tr("the result could not be saved: {error}", error=error))
         self.progress.setRange(0, 1)
@@ -469,6 +623,8 @@ class TranscriptionDialog(QDialog):
         self._set_running(False)
         if self._notes:
             self.accept()
+        elif self._time_range is not None:
+            self._log_line(tr("No notes found in the selection. The project is unchanged."))
 
     def _snapped(self, notes) -> list[tuple[float, float, float]]:
         """GAME's own notes on the grid the editor draws: the run's quantize choice, the tempo and the
