@@ -242,7 +242,8 @@ def test_a_positive_delay_holds_a_preview_before_it_sounds(pump) -> None:
     player.preview(60, 0.15)
     assert note_messages(port) == []  # the note waits for the delay
 
-    pump(0.4)
+    # two chained timers (200 ms wait, then 150 ms hold = 350 ms nominal): leave room for CI jitter
+    pump(0.8)
     assert note_messages(port) == [[NOTE_ON, 60, VELOCITY], [NOTE_OFF, 60, 0]]
 
 

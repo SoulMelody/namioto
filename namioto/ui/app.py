@@ -1310,6 +1310,7 @@ class MainWindow(
         file_menu.addSeparator()
         file_menu.addAction(self._command("import-midi", "Import MIDI…", self._import_midi_file))
         file_menu.addAction(self._mirror("export-midi", self.transport.export, "Export MIDI…"))
+        file_menu.addAction(self._command("export-libresvip", "Export LibreSVIP JSON…", self._on_export_libresvip))
         file_menu.addSeparator()
         file_menu.addAction(self._register("properties", properties_action(self), "Audio properties…"))
         file_menu.addAction(self._command("quit", "Quit", self.close))

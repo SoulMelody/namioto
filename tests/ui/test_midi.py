@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import json
 
 import mido
 from PySide6.QtWidgets import QDialog, QFileDialog
@@ -9,6 +10,7 @@ from PySide6.QtWidgets import QDialog, QFileDialog
 from namioto import midi, project
 from namioto import settings as store
 from namioto.channels import Channel
+from namioto.pitch_curve import PitchCurve
 from namioto.ui.app import MainWindow
 from namioto.ui.midi_dialog import MidiImportDialog
 from namioto.ui.open_dialog import OpenAudioDialog
@@ -267,6 +269,35 @@ def test_exporting_writes_the_roll_out_as_midi(own_window, tmp_path) -> None:
     assert [round(note.start, 3) for note in midi.read(path).notes] == [2.0, 2.5]  # the same, a bar late
     assert own_window.project_path is None  # exporting is not saving
     assert "Exported out.mid" in own_window.statusBar().currentMessage()
+
+
+def test_exporting_libresvip_json_writes_lyrics_pitch_curve_and_audio(own_window, tmp_path) -> None:
+    audio = tmp_path / "song.wav"
+    audio.write_bytes(b"audio")
+    own_window.audio_path = str(audio)
+    own_window.view.set_channels((Channel(channel=0, name="Vocal"),))
+    own_window.view.set_notes(((60, 0.0, 1.0, 0, 0, "ら"), (62, 1.0, 0.5, 0, 0, "り")))
+    own_window.view.set_pitch_curve(PitchCurve({0: 60.0, 1: 61.0}))
+    path = tmp_path / "out.json"
+
+    assert own_window.export_libresvip(path) is True
+    data = json.loads(path.read_text(encoding="utf-8"))
+    types = [track["Type"] for track in data["TrackList"]]
+    assert types == ["Singing", "Instrumental"]
+    assert [n["Lyric"] for n in data["TrackList"][0]["NoteList"]] == ["ら", "り"]
+    assert data["TrackList"][0]["EditedParams"]["Pitch"]["TotalPointsCount"] > 0
+    assert data["TrackList"][1]["AudioFilePath"] == str(audio.resolve())
+
+
+def test_the_libresvip_menu_export_adds_the_json_suffix(own_window, monkeypatch, tmp_path) -> None:
+    own_window.view.set_notes(((60, 0.0, 1.0, 0),))
+    monkeypatch.setattr(
+        QFileDialog, "getSaveFileName", lambda *a, **k: (str(tmp_path / "libre"), "LibreSVIP JSON (*.json)")
+    )
+    assert own_window._on_export_libresvip() is True
+    assert (tmp_path / "libre.json").is_file()
+    file_menu = own_window.menuBar().actions()[0].menu()
+    assert any(action is own_window._actions["export-libresvip"] for action in file_menu.actions())
 
 
 def test_a_hidden_channel_is_exported_like_any_other(own_window, tmp_path) -> None:

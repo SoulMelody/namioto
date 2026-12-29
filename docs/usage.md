@@ -9,7 +9,9 @@ location and analysis options, then creates the project. MIDI files are imported
 open project, not opened as standalone projects.
 
 - **Save**: `Ctrl+S`; **Save As**: `Ctrl+Shift+S`.
-- **Export**: MIDI. Exporting does not replace saving the project.
+- **Export**: MIDI, or **File → Export LibreSVIP JSON…** for LibreSVIP's OpenSVIP `.json` (notes with
+  lyrics, the F0 curve as pitch points, and the instrumental stem or loaded audio). Exporting does
+  not replace saving the project.
 - A `*` in the title means there are unsaved changes. Switching projects or closing asks
   before discarding them. An unnamed sketch closes without asking.
 

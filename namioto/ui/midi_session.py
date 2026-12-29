@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtWidgets import QDialog, QFileDialog
 
-from namioto import i18n, midi, project
+from namioto import i18n, libresvip, midi, project
 from namioto.channels import Channel, free_channel
 from namioto.channels import set_field as channel_set_field
 from namioto.document import note_to_row, seconds_note_row
@@ -25,6 +25,10 @@ def _project_filter() -> str:
 
 def _midi_filter() -> str:
     return i18n.tr("MIDI file ({patterns})", patterns=" ".join(f"*{suffix}" for suffix in midi.SUFFIXES))
+
+
+def _libresvip_filter() -> str:
+    return i18n.tr("LibreSVIP JSON ({patterns})", patterns=f"*{libresvip.SUFFIX}")
 
 
 class MidiSessionMixin:
@@ -44,6 +48,53 @@ class MidiSessionMixin:
         if not midi.looks_like_midi(target):
             target = target.with_name(target.name + midi.SUFFIXES[0])
         return self.export_midi(target)
+
+    def _on_export_libresvip(self: MainWindow) -> bool:
+        """Write notes, pitch curve and audio accompaniment as a LibreSVIP (OpenSVIP) JSON file."""
+        name = Path(self.audio_path).stem if self.audio_path is not None else "untitled"
+        suggested = Path(self._start_directory()) / f"{name}{libresvip.SUFFIX}"
+        chosen, _filter = QFileDialog.getSaveFileName(
+            self,
+            i18n.tr("Export LibreSVIP JSON"),
+            str(suggested),
+            _libresvip_filter(),
+        )
+        if not chosen:
+            return False
+        target = Path(chosen)
+        if target.suffix.lower() != libresvip.SUFFIX:
+            target = target.with_name(target.name + libresvip.SUFFIX)
+        return self.export_libresvip(target)
+
+    def export_libresvip(self: MainWindow, path: str | Path) -> bool:
+        """Export the roll's notes with lyrics, the F0 pitch curve and the audio track as OpenSVIP JSON.
+
+        The accompaniment prefers the cached `"instrumental"` stem when separation has produced one,
+        and falls back to the loaded audio file itself. The monophonic F0 curve is attached to the
+        active channel's singing track when possible.
+        """
+        notes = tuple(
+            libresvip.LyricNote(note.pitch, note.start, note.duration, note.channel, note.note.lyric)
+            for note in self.view.notes()
+        )
+        stems = getattr(self, "_stems", None) or {}
+        audio = stems.get("instrumental") or self.audio_path
+        try:
+            libresvip.write(
+                path,
+                notes,
+                tuple(self.view.channels),
+                self.view.tempo,
+                self.view.meter_map,
+                pitch_curve=self.view.pitch_curve,
+                pitch_channel=self.view.active_channel,
+                audio_path=audio,
+            )
+        except OSError as error:
+            self.statusBar().showMessage(i18n.tr("LibreSVIP JSON file could not be written: {error}", error=error))
+            return False
+        self.statusBar().showMessage(i18n.tr("Exported {name} — {notes} notes", name=Path(path).name, notes=len(notes)))
+        return True
 
     def import_midi(self: MainWindow, path: str | Path) -> bool:
         """Put the notes and channels of a MIDI file into the running session, audio and view and all.
