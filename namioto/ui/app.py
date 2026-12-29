@@ -1371,9 +1371,7 @@ class MainWindow(
         transport_menu.addAction(self._command("loop-b", "Set B", self._set_loop_b))
         transport_menu.addAction(self._command("loop-clear", "Clear A-B", self._clear_loop))
         # WaveTone keeps one sync switch on the transport menu rather than a menu of its own
-        transport_menu.addAction(
-            self._command("mtc-sync", "MTC Sync", self._toggle_mtc_sync, checkable=True)
-        )
+        transport_menu.addAction(self._command("mtc-sync", "MTC Sync", self._toggle_mtc_sync, checkable=True))
 
         tools_menu = self._add_menu(bars, "Tools")
         tempo_menu = self._add_menu(tools_menu, "Tempo")

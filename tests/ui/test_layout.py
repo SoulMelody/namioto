@@ -689,7 +689,7 @@ def test_the_menu_bar_offers_its_commands_and_none_of_them_is_dead(own_window) -
         (4, "analyse-pitch"),
     ):
         assert own_window._actions[name] in menus[index].actions()
-    assert all("Sync" != action.text() for action in own_window.menuBar().actions())
+    assert all(action.text() != "Sync" for action in own_window.menuBar().actions())
     # a menu entry that does nothing is worse than one that is missing
     assert all(item.isEnabled() for menu in menus for item in menu.actions())
 

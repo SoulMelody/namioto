@@ -67,7 +67,7 @@ def test_the_mtc_ports_are_dropdowns_over_the_machines_ports(monkeypatch) -> Non
     window = SettingsDialog(initial)
     editors = {}
     # find the port editors through the form labels' field mapping
-    for label, field, editor in window._field_labels:
+    for _label, field, editor in window._field_labels:
         if field.name == "input_port":
             editors["input"] = editor
         elif field.name == "output_port":
@@ -77,9 +77,7 @@ def test_the_mtc_ports_are_dropdowns_over_the_machines_ports(monkeypatch) -> Non
     items = [editors["input"].itemText(i) for i in range(editors["input"].count())]
     assert items == ["", "MTC In A", "MTC In B"]
     assert editors["output"].lineEdit().text() == "Unplugged Old Port"
-    assert "Unplugged Old Port" in [
-        editors["output"].itemText(i) for i in range(editors["output"].count())
-    ]
+    assert "Unplugged Old Port" in [editors["output"].itemText(i) for i in range(editors["output"].count())]
     editors["input"].lineEdit().setText("MTC In B")
     assert window.values().mtc.input_port == "MTC In B"
 
