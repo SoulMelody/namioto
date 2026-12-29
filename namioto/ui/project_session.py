@@ -68,9 +68,7 @@ class ProjectSessionMixin:
             self.view.clear_notes()
             self.view.set_channels([Channel(channel=0)])
             # bpm's valueChanged is muted while _loading is set, so the roll's tempo map is set here
-            self.view.set_tempo(
-                TempoMap.single(project.FIELD_SPECS[("tempo", "bpm")].default), keep_notes=False
-            )
+            self.view.set_tempo(TempoMap.single(project.FIELD_SPECS[("tempo", "bpm")].default), keep_notes=False)
             self.view.set_meter_map(MeterMap.single())
             self.view.midi_events, self.view.midi_tracks, self.view.midi_ppq = (), (), 0
             self.view.set_markers(())
