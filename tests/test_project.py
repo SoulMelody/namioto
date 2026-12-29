@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -187,6 +188,13 @@ def test_the_audio_is_found_next_to_the_project_first(tmp_path) -> None:
     assert project.resolve_audio(tmp_path / "song.nto", "/elsewhere/song.wav") == Path("/elsewhere/song.wav").resolve()
     assert project.resolve_audio(tmp_path / "song.nto", "~/song.wav") == Path.home() / "song.wav"
     assert project.resolve_audio(tmp_path / "song.nto", "") is None
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="root-relative paths without a drive are a Windows rule")
+def test_a_root_relative_audio_path_does_not_borrow_the_project_drive(tmp_path) -> None:
+    other_drive = "Z" if tmp_path.drive != "Z:" else "Y"
+    other_project = Path(f"{other_drive}:\\proj\\song.nto")
+    assert project.resolve_audio(other_project, "/elsewhere/song.wav") == Path("/elsewhere/song.wav").resolve()
 
 
 def test_the_suffix_says_whether_a_file_is_one_of_ours() -> None:

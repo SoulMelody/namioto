@@ -22,6 +22,7 @@ class Mode(Enum):
 class Tool(Enum):
     PEN = "pen"
     SELECT = "select"
+    PITCH = "pitch"
 
 
 @dataclass(frozen=True)

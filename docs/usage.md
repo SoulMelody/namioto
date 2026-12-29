@@ -80,6 +80,37 @@ quantizing keep notes at least one snap cell long.
 
 Paste aligns the first note to the grid and quantizes the spacing within the copied block.
 
+## Pitch curve
+
+Choose **Tools → Analyse Pitch (AstraF0)…**. The dialog starts with the source selected
+in **View → Audio Sources**. For a single melody, choose a vocal or solo instrument stem.
+AstraF0 estimates one pitch at a time. A dense mix can produce gaps or octave jumps.
+
+Shift-drag the ruler to analyse a passage. Selected notes and A–B endpoints also define
+a range, in that order of priority. Choose **Whole song** to replace the entire curve.
+The CPU and CUDA extras include AstraF0 and its weights. Start with the default voicing
+threshold of 0.06. Lower it to pick up quiet phrases or raise it to reject noise.
+
+Click **Analyse** to preview the trace and the percentage of voiced frames. **Apply**
+replaces the analysis and manual edits in the chosen range as one undo step. Cancelling
+keeps the existing curve. **View → Pitch Curve** toggles the overlay. Hover over the
+roll to read the pitch, cents and frequency at that time.
+
+Choose **Edit → Edit Pitch Curve** or the curve button beside **Select**. You can
+also draw on an empty project. Each gesture works on a 10 ms grid, independent of note snap.
+
+| Gesture | Effect |
+| --- | --- |
+| Left-drag | Draw a continuous line, including fractional semitones |
+| Right-drag | Erase the pitches in a time range |
+| Shift + left-drag | Smooth the existing curve without bridging unvoiced gaps |
+| Alt + left-drag | Restore the original analysis or remove manual additions |
+| Escape | Cancel the current stroke |
+
+Switch to **Pen** or **Select** to edit notes again. The `.nto` file saves both the
+original trace and your edits in audio time. Tempo changes preserve alignment. This
+visual guide leaves audio playback, MIDI notes, pitch bend and MIDI export unchanged.
+
 ## Chord track and key
 
 Choose **Tools → Analyse Chords and Key…**. Use audible MIDI channels (excluding drum

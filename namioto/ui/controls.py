@@ -626,10 +626,17 @@ class EditBar(_Group):
         self.select = icon_button(
             "select", tr("Select: drag a box, ctrl-click a note to add, drag a note to move"), checkable=True
         )
+        self.pitch = icon_button(
+            "pitch",
+            tr("Pitch curve: drag to draw, right-drag to erase, Shift to smooth, Alt to restore"),
+            checkable=True,
+        )
         self.tools = QButtonGroup(self)
         self.tools.setExclusive(True)
         self.tools.addButton(self.pen)
         self.tools.addButton(self.select)
+        self.tools.addButton(self.pitch)
+        self.pitch.clicked.connect(lambda: self._pick_tool(Tool.PITCH))
         self.pen.clicked.connect(lambda: self._pick_tool(Tool.PEN))
         self.select.clicked.connect(lambda: self._pick_tool(Tool.SELECT))
 
@@ -661,6 +668,7 @@ class EditBar(_Group):
         tools.add(self.mode)
         tools.add(self.pen)
         tools.add(self.select)
+        tools.add(self.pitch)
         tools.add(separator())
         tools.add(self.snap)
         tools.add(self.quantize)
@@ -684,10 +692,12 @@ class EditBar(_Group):
             self.tools.setExclusive(False)  # an exclusive group keeps its last button checked
             self.pen.setChecked(False)
             self.select.setChecked(False)
+            self.pitch.setChecked(False)
             self.tools.setExclusive(True)
             return
         self.pen.setChecked(self._interaction.tool is Tool.PEN)
         self.select.setChecked(self._interaction.tool is Tool.SELECT)
+        self.pitch.setChecked(self._interaction.tool is Tool.PITCH)
 
     def _toggle_mode(self) -> None:
         self.set_interaction(toggle_mode(self._interaction))

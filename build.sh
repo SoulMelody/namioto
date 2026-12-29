@@ -61,6 +61,7 @@ build_app() {
     freeze namioto namioto.ui.app \
         --windowed \
         --collect-data qtawesome \
+        --collect-data astraf0 --copy-metadata astraf0 \
         --collect-data _sounddevice_data
 }
 

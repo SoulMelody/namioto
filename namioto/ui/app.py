@@ -52,8 +52,10 @@ from namioto import state as window_state
 from namioto.analysis import bpm, harmonic
 from namioto.analysis.choices import BACKENDS
 from namioto.analysis.spectrum import CHANNEL_MODES, NoteSpectrum
+from namioto.interaction import Tool
 from namioto.markers import MarkerList
 from namioto.meter_map import MeterMap
+from namioto.pitch_curve import PitchCurve
 from namioto.ui import language as live_language
 from namioto.ui import theme
 from namioto.ui.bpm_dialog import BpmComparisonDialog
@@ -70,6 +72,7 @@ from namioto.ui.mtc_ops import MtcMixin
 from namioto.ui.mtc_ops import clamp_rate as clamp_rate
 from namioto.ui.mtc_ops import mtc_correction as mtc_correction
 from namioto.ui.mtc_port import MtcPort
+from namioto.ui.pitch_dialog import PitchDialog
 from namioto.ui.playback_ops import PlaybackMixin
 from namioto.ui.project_session import ProjectSessionMixin
 from namioto.ui.properties_dialog import wire as properties_action
@@ -83,7 +86,7 @@ from namioto.ui.sources_ops import AudioSourcesMixin
 from namioto.ui.sources_panel import ORIGINAL_SOURCE, AudioSourcesPanel
 from namioto.ui.spectrogram import HarmonicLoader, SpectrumLoader
 from namioto.ui.tempo_dialog import wire as tempo_action
-from namioto.ui.text import format_time
+from namioto.ui.text import format_time, note_name
 from namioto.ui.transcription_ops import TranscriptionMixin
 from namioto.ui.velocity_editor import VelocityEditor
 
@@ -423,6 +426,7 @@ class MainWindow(
         self.view.tempo_changed.connect(self._sync_bpm_widget)
         self.view.notes_changed.connect(self._mark_dirty)
         self.view.harmony_changed.connect(self._mark_dirty)
+        self.view.pitch_curve_changed.connect(self._mark_dirty)
         self.view.channels_changed.connect(self._on_channels_changed)
         self.view.active_channel_changed.connect(self._on_active_channel_changed)
         self.transport.channels.toggled.connect(self.channel_panel.setVisible)
@@ -471,6 +475,9 @@ class MainWindow(
             shortcut = QShortcut(self)
             shortcut.setKeys(QKeySequence.keyBindings(standard))
             shortcut.activated.connect(slot)
+        self.pitch_readout = QLabel()
+        self.statusBar().addPermanentWidget(self.pitch_readout)
+        self.view.pitch_hovered.connect(self._on_pitch_hovered)
         self.cursor_note = QLabel()
         self.statusBar().addPermanentWidget(self.cursor_note)
         # the commands this batch adds: the audio tone, the sync port and the menus. The A-B loop is not
@@ -1211,6 +1218,50 @@ class MainWindow(
             action.triggered.connect(lambda *_args: slot())
         return self._register(name, action, label)
 
+    def _open_pitch(self) -> None:
+        if not self.audio_path:
+            self.statusBar().showMessage(i18n.tr("Open audio before analysing pitch."))
+            return
+        generation, curve = self._audio_generation, self.view.pitch_curve
+        sources = {ORIGINAL_SOURCE: Path(self.audio_path), **self._stems}
+        dialog = PitchDialog(
+            sources,
+            self.sources_panel.selected_source,
+            self._selected_time_range(),
+            self.project_settings.analysis.a4,
+            self,
+        )
+        try:
+            if dialog.exec() != QDialog.DialogCode.Accepted or dialog.result_data is None:
+                return
+            if generation != self._audio_generation or self.view.pitch_curve is not curve or self.view.gesture_active:
+                self.statusBar().showMessage(i18n.tr("The source or curve changed. Analyse pitch again."))
+                return
+            base = curve if dialog.time_range() is not None else PitchCurve()
+            self.view.edit_pitch_curve(base.analyse(*dialog.result_data), "Analyse pitch")
+            self._actions["pitch-curve"].setChecked(True)
+        finally:
+            # A forced application shutdown can exit the modal loop before a cancellation finishes.
+            if dialog.worker is not None:
+                dialog.worker.requestInterruption()
+                dialog.worker.wait()
+            dialog.deleteLater()
+
+    def _on_pitch_hovered(self, value: float | None) -> None:
+        if value is None:
+            self.pitch_readout.clear()
+            return
+        note = round(value)
+        hz = self.project_settings.analysis.a4 * 2 ** ((value - 69) / 12)
+        self.pitch_readout.setText(f"F0   {note_name(note)}  {(value - note) * 100:+.0f} ¢   {hz:.2f} Hz")
+
+    def _toggle_pitch(self, visible: bool) -> None:
+        if not visible and self.view.tool is Tool.PITCH:
+            self.edit.select.click()
+        self.view.pitch_visible = visible
+        self.pitch_readout.clear()
+        self.view.viewport().update()
+
     def _show_harmony_if_present(self) -> None:
         if self.view.harmony.chords or self.view.harmony.key:
             self._actions["chord-track"].setChecked(True)
@@ -1271,6 +1322,15 @@ class MainWindow(
         edit_menu.addAction(self._command("copy", "Copy", self.view.copy_selection))
         edit_menu.addAction(self._command("paste", "Paste", self.view.paste_notes))
         edit_menu.addAction(self._command("delete", "Delete", self._delete_selection))
+        edit_menu.addSeparator()
+        pitch_tool = self._command(
+            "edit-pitch",
+            "Edit Pitch Curve",
+            lambda checked: (self.edit.pitch if checked else self.edit.select).click(),
+            checkable=True,
+        )
+        self.edit.pitch.toggled.connect(pitch_tool.setChecked)
+        edit_menu.addAction(pitch_tool)
 
         view_menu = self._add_menu(bars, "View")
         view_menu.addAction(self._command("zoom-in", "Zoom In", lambda: self._zoom_view(1.25)))
@@ -1289,6 +1349,12 @@ class MainWindow(
         chords.setCheckable(True)
         chords.toggled.connect(self.chord_track.setVisible)
         view_menu.addAction(chords)
+        pitch = self._register("pitch-curve", QAction(self.tr("Pitch Curve"), self), "Pitch Curve")
+        pitch.setCheckable(True)
+        pitch.setChecked(self.view.pitch_visible)
+        pitch.toggled.connect(self._toggle_pitch)
+        self.edit.pitch.toggled.connect(lambda checked: pitch.setChecked(True) if checked else None)
+        view_menu.addAction(pitch)
         self.view.harmony_changed.connect(self._show_harmony_if_present)
         self.edit.interaction_changed.connect(self._sync_velocity_editor)
         self.velocity_editor.close_requested.connect(dynamics.trigger)
@@ -1309,6 +1375,7 @@ class MainWindow(
         tempo_menu.addAction(self._command("tempo-compare", "Compare Tempo Estimates…", self._compare_tempo))
         tempo_menu.addAction(self._register("tempo", tempo_action(self), "Tempo analysis…"))
         tools_menu.addAction(self._command("analyse-harmony", "Analyse Chords and Key…", self._open_harmony))
+        tools_menu.addAction(self._command("analyse-pitch", "Analyse Pitch (AstraF0)…", self._open_pitch))
         tools_menu.addAction(self._command("transcribe", "Transcription…", self._open_transcription))
         tools_menu.addAction(
             self._command("transcribe-selection", "Transcribe Selection…", lambda: self._open_transcription(True))

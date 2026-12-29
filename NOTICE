@@ -31,6 +31,12 @@ AGPL-3.0 license is required by the NoteDigger and Essentia-derived code describ
 Third-party code and assets
 ---------------------------
 
+### AstraF0
+- Source: https://github.com/KdaiP/AstraF0
+- Used for: optional monophonic F0 extraction, including the weights distributed with the package
+- License: MIT, Copyright (c) 2026 AstraF0 contributors. The frozen app includes the license in
+  the astraf0 distribution metadata.
+
 ### noteDigger
 - License: GNU GPL version 3 (see refs/noteDigger/LICENSE in a checkout with the reference clone)
 - Used for: the functional reference for spectrum analysis, the timing model (seconds internally,

@@ -60,9 +60,10 @@ from namioto.i18n import tr
 from namioto.interaction import Interaction, Tool
 from namioto.markers import Marker, MarkerList
 from namioto.meter_map import DEFAULT_BEATS_PER_BAR, MeterMap
+from namioto.pitch_curve import FPS, PitchCurve, Stroke
 from namioto.project import MidiEvent
 from namioto.tempo_map import TempoMap
-from namioto.ui import theme
+from namioto.ui import pitch_overlay, theme
 from namioto.ui.blocks import CLICK_SLOP_PX, Press, block_part
 from namioto.ui.spectrogram import IMAGE_BLOCK_FRAMES, SpectrumImage
 from namioto.ui.text import format_time, note_name
@@ -148,6 +149,7 @@ class _RollState:
     meter: MeterMap = MeterMap.single()
     markers: tuple[Marker, ...] = ()
     harmony: Harmony = Harmony()
+    pitch_curve: PitchCurve = field(default_factory=PitchCurve)
     midi_events: tuple = ()
     midi_tracks: tuple = ()
     midi_ppq: int = 0
@@ -161,10 +163,25 @@ def _state_data(state: _RollState) -> tuple:
         state.meter,
         state.markers,
         state.harmony,
+        state.pitch_curve,
         state.midi_events,
         state.midi_tracks,
         state.midi_ppq,
     )
+
+
+class _PitchEdit(QUndoCommand):
+    """A brush stroke needs only two curves. Keep the MIDI items and playback intact."""
+
+    def __init__(self, view: PianoRollView, curve: PitchCurve, text: str):
+        super().__init__(text)
+        self.view, self.before, self.after = view, view.pitch_curve, curve
+
+    def undo(self) -> None:
+        self.view.set_pitch_curve(self.before)
+
+    def redo(self) -> None:
+        self.view.set_pitch_curve(self.after)
 
 
 class _RollEdit(QUndoCommand):
@@ -384,6 +401,8 @@ class PianoRollView(QGraphicsView):
     playhead_column_changed = Signal(int)
     midi_events_changed = Signal()
     harmony_changed = Signal()
+    pitch_curve_changed = Signal()
+    pitch_hovered = Signal(object)
     spectrum_changed = Signal()
 
     GRAB_PX = 7
@@ -410,6 +429,10 @@ class PianoRollView(QGraphicsView):
         # time, `set_meter_map` only decides where the bar lines and their numbers fall.
         self._meter = MeterMap.single()
         self.harmony = Harmony()
+        self.pitch_curve = PitchCurve()
+        self.pitch_visible = True
+        self.pitch_stroke: Stroke | None = None
+        self._pitch_button = Qt.MouseButton.NoButton
         self._markers: tuple[Marker, ...] = ()  # bookmarks, drawn on their own lane; edits come later
         # Undo snapshots carry notes, tempo, meter, markers and automation together.
         self._midi_events: tuple[MidiEvent, ...] = ()
@@ -535,6 +558,40 @@ class PianoRollView(QGraphicsView):
     def markers(self) -> tuple[Marker, ...]:
         return self._markers
 
+    def set_pitch_curve(self, curve: PitchCurve) -> None:
+        self._cancel_pitch_stroke()
+        if curve != self.pitch_curve:
+            self.pitch_curve = curve
+            self._update_scene()
+            self.refresh()
+            self.pitch_hovered.emit(None)
+            self.pitch_curve_changed.emit()
+
+    def edit_pitch_curve(self, curve: PitchCurve, text: str) -> bool:
+        if self.gesture_active or curve == self.pitch_curve:
+            return False
+        if self._history_depth:
+            self.set_pitch_curve(curve)
+        else:
+            self._stack.push(_PitchEdit(self, curve, text))
+        return True
+
+    def _cancel_pitch_stroke(self) -> None:
+        if self.pitch_stroke is not None:
+            self.pitch_stroke = None
+            self.pitch_hovered.emit(None)
+            self.viewport().update()
+            self.gesture_finished.emit()
+
+    def _pitch_pointer(self, point: QPointF) -> None:
+        frame = pitch_overlay.frame_at(self, point)
+        if self.pitch_stroke is not None:
+            self.pitch_stroke.move(frame, pitch_overlay.pitch_at(point))
+            self.viewport().update()
+            self.pitch_hovered.emit(self.pitch_stroke.patch[frame])
+        elif self.pitch_visible:
+            self.pitch_hovered.emit(self.pitch_curve.at(frame))
+
     def set_harmony(self, harmony: Harmony) -> None:
         """Restore harmony from a document or snapshot without adding a history entry."""
         if harmony != self.harmony:
@@ -582,6 +639,8 @@ class PianoRollView(QGraphicsView):
     def content_beats(self) -> float:
         """Keep late automation reachable, even when it trails the last note."""
         end = max(float(LENGTH_BEATS), self.to_beats(self._midi_end))
+        if self.pitch_curve.end_frame:
+            end = max(end, self.to_beats(self.pitch_curve.end_frame / FPS))
         if self.harmony.chords:
             end = max(end, self.harmony.chords[-1].end)
         if self.spectrum is not None:
@@ -639,7 +698,7 @@ class PianoRollView(QGraphicsView):
 
     @property
     def gesture_active(self) -> bool:
-        return self._gesture_before is not None
+        return self._gesture_before is not None or self.pitch_stroke is not None
 
     def note_seconds(self) -> list[tuple[float, float]]:
         return [(self.to_seconds(note.start), self.to_seconds(note.end)) for note in self.notes()]
@@ -688,9 +747,13 @@ class PianoRollView(QGraphicsView):
         return self._stack
 
     def undo(self) -> None:
+        if self.pitch_stroke is not None:
+            self._cancel_pitch_stroke()
+            return
         self._stack.undo()
 
     def redo(self) -> None:
+        self._cancel_pitch_stroke()
         self._stack.redo()
 
     def _capture(self) -> _RollState:
@@ -703,6 +766,7 @@ class PianoRollView(QGraphicsView):
             meter=self._meter,
             markers=tuple(self._markers),
             harmony=self.harmony,
+            pitch_curve=self.pitch_curve,
             midi_events=tuple(self.midi_events),
             midi_tracks=tuple(self.midi_tracks),
             midi_ppq=self.midi_ppq,
@@ -756,6 +820,7 @@ class PianoRollView(QGraphicsView):
         `Escape` calls this, so a move or a trim goes back to where it started and a draw takes the
         note it opened away again; `commit_gesture` on the release then finds no gesture to push.
         """
+        self._cancel_pitch_stroke()
         if self._gesture_before is None:
             return
         self._gesture_before = None
@@ -793,6 +858,7 @@ class PianoRollView(QGraphicsView):
             self.set_meter_map(state.meter)
             self.set_markers(state.markers)
             self.set_harmony(state.harmony)
+            self.set_pitch_curve(state.pitch_curve)
             self.midi_events = state.midi_events
             self.midi_tracks = state.midi_tracks
             self.midi_ppq = state.midi_ppq
@@ -1073,7 +1139,7 @@ class PianoRollView(QGraphicsView):
     def delete_selection(self) -> bool:
         """Remove the selected notes as one step, leaving a locked channel's notes alone; nothing
         outside edit mode."""
-        if not self.edit_mode:
+        if not self.edit_mode or self.tool is Tool.PITCH:
             return False
         selection = [item for item in self.selected_notes() if not self._locked(item.channel)]
         with self._edit("Delete notes"):
@@ -1110,7 +1176,7 @@ class PianoRollView(QGraphicsView):
         """Drop the copied block at the playhead, its earliest note on the snapped grid and the
         spacing between them quantised to the same cell, so the block arrives on the current snap.
         """
-        if not self.edit_mode or not self._clipboard:
+        if not self.edit_mode or self.tool is Tool.PITCH or not self._clipboard:
             return False
         known = {channel.channel for channel in self.channels}
         anchor = self._snap_beats(self.to_beats(self.playhead or 0.0))
@@ -1213,7 +1279,10 @@ class PianoRollView(QGraphicsView):
 
     def apply_interaction(self, state: Interaction) -> None:
         """The one place a mode and tool land: it decides what is drawn and how it answers."""
+        self._cancel_pitch_stroke()
         self._interaction = state
+        if self.tool is Tool.PITCH:
+            self.pitch_visible = True
         self._sync_channel_visuals()
         self.refresh()
 
@@ -1475,7 +1544,8 @@ class PianoRollView(QGraphicsView):
         painter.setBrush(Qt.BrushStyle.NoBrush)
 
     def drawForeground(self, painter: QPainter, rect: QRectF) -> None:
-        """The playback position, over the notes so that they never hide it."""
+        """Pitch and playhead, over the notes so that they never hide either."""
+        pitch_overlay.draw_pitch(self, painter, rect)
         if self.playhead is None:
             return
         x = self.to_beats(self.playhead)
@@ -1599,7 +1669,7 @@ class PianoRollView(QGraphicsView):
         without a trip to the select tool. Nothing comes back outside edit mode or with nothing to
         move, and the selection is left as it was until an entry is actually picked.
         """
-        if not self.edit_mode:
+        if not self.edit_mode or self.tool is Tool.PITCH:
             return None
         note = self._note_at(scene_pos)
         if note is not None and not note.isSelected() and not self._locked(note.channel):
@@ -1645,6 +1715,15 @@ class PianoRollView(QGraphicsView):
         pos = event.position().toPoint()
         scene_pos = self.mapToScene(pos)
 
+        if self.pitch_stroke is not None:
+            return
+        if self.tool is Tool.PITCH and event.button() in (Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton):
+            if self._gesture is None and not self.gesture_active:
+                self._pitch_button = event.button()
+                self.pitch_stroke = Stroke(self.pitch_curve, pitch_overlay.brush_for(event.button(), event.modifiers()))
+                self.gesture_started.emit()
+                self._pitch_pointer(scene_pos)
+            return
         if event.button() == Qt.MouseButton.MiddleButton:
             self._gesture = Gesture(Drag.PAN, scene_pos, view_origin=pos)
             self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
@@ -1776,6 +1855,11 @@ class PianoRollView(QGraphicsView):
         if gesture is not None and gesture.press is not None:
             gesture.press.follow(event.position())  # past the slop, the release stops being a click
         self.set_hover_pitch(self.pitch_at(scene_pos.y()))
+        if self.pitch_visible and (self.pitch_curve.end_frame or self.pitch_stroke):
+            self._pitch_pointer(scene_pos)
+        if self.tool is Tool.PITCH and gesture is None:
+            self.viewport().setCursor(Qt.CursorShape.CrossCursor)
+            return
 
         if gesture is not None and gesture.kind not in (Drag.PAN, Drag.SELECT):
             self._follow(pos, scene_pos)
@@ -1897,6 +1981,13 @@ class PianoRollView(QGraphicsView):
             self.note_preview.emit(pitch)
 
     def mouseReleaseEvent(self, event) -> None:
+        if self.pitch_stroke is not None:
+            if event.button() == self._pitch_button:
+                self._pitch_pointer(self.mapToScene(event.position().toPoint()))
+                stroke, self.pitch_stroke = self.pitch_stroke, None
+                self.edit_pitch_curve(stroke.result(), "Edit pitch curve")
+                self.gesture_finished.emit()
+            return
         self.commit_gesture()
         gesture, self._gesture = self._gesture, None
         if gesture is not None and gesture.press is not None and not gesture.press.dragged:
@@ -1910,7 +2001,12 @@ class PianoRollView(QGraphicsView):
         self._update_scene()
         self.view_changed.emit()
 
+    def focusOutEvent(self, event) -> None:
+        self._cancel_pitch_stroke()
+        super().focusOutEvent(event)
+
     def leaveEvent(self, event) -> None:
+        self.pitch_hovered.emit(None)
         self.set_hover_pitch(None)
         super().leaveEvent(event)
 
@@ -1962,7 +2058,7 @@ class PianoRollView(QGraphicsView):
                 if not self._locked(note.channel):
                     note.setSelected(True)
             return
-        if key == Qt.Key.Key_Escape and self._gesture_before is not None:
+        if key == Qt.Key.Key_Escape and self.gesture_active:
             self.cancel_gesture()
             return
         super().keyPressEvent(event)

@@ -31,6 +31,20 @@ LOCALES = {"en": "en_US", "zh": "zh_CN"}
 
 CATALOGS: dict[str, dict[str, str]] = {
     "zh": {
+        "Pitch Curve": "音高曲线",
+        "Edit Pitch Curve": "编辑音高曲线",
+        "Analyse Pitch (AstraF0)…": "分析音高（AstraF0）…",
+        "Pitch curve: drag to draw, right-drag to erase, Shift to smooth, Alt to restore": "音高曲线：左键绘制，右键擦除，按住 Shift 拖动可平滑，按住 Alt 拖动可还原",
+        "Open audio before analysing pitch.": "请先打开音频，再分析音高。",
+        "Voicing threshold": "有声判定阈值",
+        "Lower values keep more frames and may include noise.": "降低阈值可保留更多音高，也可能引入噪声。",
+        "For best results, choose a vocal or solo instrument stem. Each frame spans 10 ms.": "建议选用人声或独奏乐器分轨。每 10 毫秒分析一次音高。",
+        "Analysing pitch…": "正在分析音高…",
+        "Pitch analysis failed: {error}": "音高分析失败：{error}",
+        "The source or curve changed. Analyse pitch again.": "音源或曲线已更改，请重新分析音高。",
+        "No voiced frames. Try a different source or a lower threshold.": "未检出有效音高，请切换音源或降低阈值。",
+        "{low} – {high} · {percent}% voiced. Apply replaces the pitch curve and its edits in this range.": "音域 {low} – {high}，有声帧占 {percent}%。应用后将替换所选范围内的音高曲线及手动修改。",
+        "Cancelling…": "正在取消…",
         "Chord Track": "和弦轨",
         "Analyse Chords and Key…": "分析和弦与调性…",
         "Unset": "未设置",

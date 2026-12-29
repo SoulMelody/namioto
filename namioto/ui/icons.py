@@ -23,6 +23,7 @@ GLYPHS = {
     "stop": "mdi.stop",
     "pen": "mdi.pen",
     "select": "mdi.selection",
+    "pitch": "mdi.chart-bell-curve",
     "edit": "mdi.pencil-ruler",
     "beat": "mdi.metronome",
     "page": "mdi.book-open-page-variant",

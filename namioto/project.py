@@ -32,6 +32,7 @@ from namioto.harmony import Harmony, initial_key
 from namioto.markers import Marker, MarkerList
 from namioto.meter_map import MeterMap
 from namioto.params import Field, Section
+from namioto.pitch_curve import PitchCurve
 from namioto.tempo_map import TempoMap
 from namioto.utils import write_json
 
@@ -374,6 +375,7 @@ class Project:
     midi_tracks: tuple[MidiTrackInfo, ...] = ()
     ppq: int = 0  # source ticks per quarter note; 0 writes the default division
     harmony: Harmony = Harmony()
+    pitch_curve: PitchCurve = field(default_factory=PitchCurve)
 
     def __post_init__(self) -> None:
         """Keep the one-tempo field and the map's first point saying the same thing.
@@ -398,7 +400,11 @@ def resolve_audio(project_path: str | Path, stored: str) -> Path | None:
     if not stored:
         return None
     path = Path(stored).expanduser()
-    return path if path.is_absolute() else Path(project_path).parent / path
+    if path.is_absolute():
+        return path
+    if path.anchor:  # Windows "/dir/file": root-relative, belongs to the current drive, not the project's
+        return path.resolve()
+    return Path(project_path).parent / path
 
 
 def store_audio(project_path: str | Path, audio: str | Path | None) -> str:
@@ -431,6 +437,7 @@ def to_dict(project: Project) -> dict:
             if project.harmony != Harmony() or initial_key(project.midi_tracks)
             else {}
         ),
+        **({"pitch_curve": project.pitch_curve.to_dict()} if project.pitch_curve.end_frame else {}),
         "audio": project.audio,
         "channels": [_channel_dict(channel) for channel in project.channels],
         "notes": [
@@ -768,6 +775,7 @@ def from_dict(data: Any) -> Project:
         meter_map=_meter_map(data.get("meter_map")),
         markers=_markers(data.get("markers")),
         harmony=Harmony.from_dict(data["harmony"]) if "harmony" in data else Harmony(key=initial_key(tracks)),
+        pitch_curve=PitchCurve.from_dict(data.get("pitch_curve")),
         midi_events=_midi_events(data.get("midi_events")),
         midi_tracks=tracks,
         ppq=_ppq(data.get("ppq")),
