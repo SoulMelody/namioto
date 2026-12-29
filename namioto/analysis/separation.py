@@ -24,12 +24,14 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import sys
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from functools import lru_cache
 from typing import Any
 
-from namioto import params
+from namioto import i18n, params
 from namioto.params import Field
 from namioto.utils import config_dir, data_dir, file_stamp, resolved, write_json
 
@@ -50,11 +52,33 @@ MANIFEST = "manifest.json"
 # the stem names the rest of the program speaks; a separator's own casing is normalised to these
 STEM_VOCALS = "vocals"
 STEM_INSTRUMENTAL = "instrumental"
+EXTERNAL_MODEL = "external"  # manifest tag for stems imported from an external folder
+# preferred display order for the usual names; any other names a model returns follow alphabetically
+STEM_ORDER = ("vocals", "drums", "bass", "guitar", "piano", "other", "instrumental")
+AUDIO_SUFFIXES = (".wav", ".flac", ".ogg", ".mp3", ".m4a", ".aiff", ".aif", ".opus")
+CHANNEL_MODES = ("mono", "left", "right", "sum", "side")
 STORE_VERSION = 1
 # the variables that keep every BLAS in the child to one thread: a model run is already using all
 # the cores it was given, and a library that decides otherwise oversubscribes the machine
 THREAD_VARIABLES = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS")
 MISSING = "pymss is not installed; run `pip install namioto[separation]`"
+# shown after the traceback when the OS / allocator ran out of commit (RAM + page file)
+MEMORY_HINT = (
+    "Virtual memory / page file exhausted: close other memory-heavy apps or enlarge the Windows page file "
+    "(System managed, or 24 GB+), then retry; choosing CPU avoids a CUDA context but still needs page-file room."
+)
+_MEMORY_TOKENS = (
+    "memoryerror",
+    "out of memory",
+    "defaultcpuallocator",
+    "can't allocate memory",
+    "cannot allocate memory",
+    "winerror 1455",
+    "1455",
+    "页面文件太小",
+    "虚拟内存不足",
+    "not enough memory",
+)
 
 PARAMETERS: tuple[Field, ...] = (
     Field(
@@ -69,7 +93,7 @@ PARAMETERS: tuple[Field, ...] = (
         "choice",
         MODELS[0],
         "Separation model",
-        "Which separator splits the audio; only the vocals and instrumental stems are kept for transcription",
+        "Separator model from pymss's supported catalog; every stem it returns is cached per part",
         choices=MODELS,
         labels=MODEL_LABELS,
     ),
@@ -89,8 +113,89 @@ def default_parameters() -> dict[str, Any]:
     return params.defaults(PARAMETERS)
 
 
+@lru_cache(maxsize=1)
+def _catalog_entries() -> tuple[Any, ...] | None:
+    """Supported entries from pymss's model catalog (local cache or bundled JSON, torch-free)."""
+    try:
+        import pymss
+
+        return tuple(pymss.list_models(supported=True, include_user=True))
+    except Exception:
+        # pymss absent (e.g. CI) or its catalog unreadable: callers fall back to MODELS
+        return None
+
+
+@lru_cache(maxsize=4)
+def _options_for_language(lang: str) -> tuple[tuple[str, str], ...]:
+    chinese = lang == "zh"
+    found: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    # pin the three built-in defaults on top so existing users find them immediately
+    for name, label in zip(MODELS, MODEL_LABELS, strict=True):
+        found.append((name, i18n.tr(label)))
+        seen.add(name)
+
+    entries = _catalog_entries()
+    if entries is not None:
+        rest = [entry for entry in entries if entry.name not in seen]
+        category_rank = {
+            cat: i
+            for i, cat in enumerate(
+                ("music_stems", "vocal", "instrumental", "experimental_general", "legacy_models", "legacy_vr", "karaoke")
+            )
+        }
+        rest.sort(
+            key=lambda e: (
+                category_rank.get(e.primary_category or "", len(category_rank)),
+                e.sort_key or e.secondary_category or "",
+                e.name,
+            )
+        )
+        for entry in rest:
+            category = (
+                entry.secondary_category_cn
+                if chinese and entry.secondary_category_cn
+                else (entry.secondary_category or entry.primary_category or "").replace("_", " ")
+            )
+            label = f"{category} · {entry.name}" if category else entry.name
+            found.append((entry.name, label))
+            seen.add(entry.name)
+    return tuple(found)
+
+
+def model_options() -> tuple[tuple[str, str], ...]:
+    """`(model_name, dropdown label)` for every supported model in pymss's catalog, defaults first."""
+    return _options_for_language(i18n.current())
+
+
+def model_category_label(name: str) -> str:
+    """The category prefix used in `model_options` labels (`""` for pinned default entries)."""
+    for option_name, label in model_options():
+        if option_name == name:
+            return label.split(" · ", 1)[0] if " · " in label else ""
+    return ""
+
+
+def known_model_names() -> frozenset[str]:
+    """Names accepted by `separate` and parameter coercion (the catalog list plus built-ins)."""
+    names = {name for name, _label in model_options()}
+    names.update(MODELS)
+    return frozenset(names)
+
+
+def clear_model_cache() -> None:
+    """Drop cached catalog/options lists (used after catalog refresh or in tests)."""
+    _catalog_entries.cache_clear()
+    _options_for_language.cache_clear()
+
+
 def coerce_parameters(values: Any) -> dict[str, Any]:
-    return params.coerce_values(PARAMETERS, values)
+    result = params.coerce_values(PARAMETERS, values)
+    # the model dropdown is built from pymss's live catalog, wider than static PARAMETERS choices
+    raw_model = values.get("model") if isinstance(values, Mapping) else None
+    if isinstance(raw_model, str) and raw_model in known_model_names():
+        result["model"] = raw_model
+    return result
 
 
 def parameter_path() -> pathlib.Path:
@@ -100,11 +205,19 @@ def parameter_path() -> pathlib.Path:
 
 def load_parameters() -> dict[str, Any]:
     """What the window opens with: the last run's values, or the defaults for anything unreadable."""
-    return params.load_values(parameter_path(), PARAMETERS)
+    base = params.load_values(parameter_path(), PARAMETERS)
+    try:
+        raw = json.loads(parameter_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return base
+    # `params.load_values` checks against static Field.choices; keep a catalog model that passed coerce
+    if isinstance(raw, dict) and "model" in raw:
+        return coerce_parameters({**base, "model": raw["model"]})
+    return base
 
 
 def save_parameters(values: Any) -> pathlib.Path:
-    return params.save_values(parameter_path(), PARAMETERS, values)
+    return write_json(coerce_parameters(values), parameter_path())
 
 
 def models_root() -> pathlib.Path:
@@ -133,6 +246,134 @@ def stem_key(audio: str) -> str:
 def stems_dir(audio: str, model: str) -> pathlib.Path:
     """One audio file's stems for one model: the file by its identity, the model by its name."""
     return results_root() / stem_key(audio) / _slug(model)
+
+
+def normalise_stem_name(raw: str) -> str:
+    """Canonical stem key from a filename or model label (`Vocals`, `track_drums_1`, `Guitar`…)."""
+    stem = pathlib.Path(str(raw)).stem.lower().strip().replace("-", "_").replace(" ", "_")
+    aliases = {
+        "voice": STEM_VOCALS,
+        "vocal": STEM_VOCALS,
+        "lead_vocal": STEM_VOCALS,
+        "drum": "drums",
+        "guitars": "guitar",
+        "others": "other",
+        "no_vocals": STEM_INSTRUMENTAL,
+        "backing": STEM_INSTRUMENTAL,
+        "accompaniment": STEM_INSTRUMENTAL,
+    }
+    if stem in aliases:
+        return aliases[stem]
+    if stem in STEM_ORDER:
+        return stem
+    for token, canonical in (
+        ("instrumental", STEM_INSTRUMENTAL),
+        ("no_vocals", STEM_INSTRUMENTAL),
+        ("guitar", "guitar"),
+        ("piano", "piano"),
+        ("bass", "bass"),
+        ("drum", "drums"),
+        ("vocal", STEM_VOCALS),
+        ("voice", STEM_VOCALS),
+        ("other", "other"),
+    ):
+        if token in stem:
+            return canonical
+    cleaned = re.sub(r"[^a-z0-9_]+", "_", stem).strip("_")
+    return cleaned or "stem"
+
+
+def display_stems(stems: dict[str, Any]) -> list[str]:
+    """All stem keys dynamically, in a friendly order; hide redundant summed `instrumental` when
+    split instrument stems (drums/bass/…) are already present in the returned set."""
+    keys = [key for key in stems if key != STEM_INSTRUMENTAL]
+    has_other_parts = any(key != STEM_VOCALS for key in keys)
+    ordered = sorted(
+        keys,
+        key=lambda key: (STEM_ORDER.index(key) if key in STEM_ORDER else len(STEM_ORDER), key),
+    )
+    if STEM_INSTRUMENTAL in stems and not has_other_parts:
+        ordered.append(STEM_INSTRUMENTAL)
+    return ordered
+
+
+def select_channel_audio(data, mode: str):
+    """Select a mono buffer from mono `(N,)` or multi-channel `(C, N)` samples by channel mode.
+
+    Modes match the spectrum's: `mono` averages, `left`/`right` pick L/R, `sum` is Mid (`L + R`) and
+    `side` is Side (`L - R`). Pure NumPy so `song.py` playback and `spectrum.py` can share one mode.
+    """
+    import numpy
+
+    if mode not in CHANNEL_MODES:
+        raise ValueError(f"unknown channel mode {mode!r}, expected one of {CHANNEL_MODES}")
+    array = numpy.asarray(data, dtype=numpy.float32)
+    if array.ndim == 1:
+        array = array[None, :]
+    left, right = array[0], array[-1]
+    if mode == "left":
+        out = left
+    elif mode == "right":
+        out = right
+    elif mode == "sum":
+        out = left + right
+    elif mode == "side":
+        out = left - right
+    else:
+        out = array.mean(axis=0)
+    return numpy.ascontiguousarray(out, dtype=numpy.float32)
+
+
+def import_external_stems(
+    audio: str, folder: str | pathlib.Path, model_tag: str = EXTERNAL_MODEL
+) -> dict[str, pathlib.Path]:
+    """Register an existing stems folder for `audio` in the standard cache and return its stems.
+
+    Each audio file in `folder` becomes one stem keyed by its canonical stem name (unique even if
+    two files map to the same name). Files are hardlinked into the cache where the filesystem allows
+    (copying otherwise) and the manifest is written last, just like a model run.
+    """
+    source_dir = pathlib.Path(folder)
+    if not source_dir.is_dir():
+        raise ValueError(f"stems folder does not exist: {source_dir}")
+    files = sorted(path for path in source_dir.iterdir() if path.is_file() and path.suffix.lower() in AUDIO_SUFFIXES)
+    mapped: dict[str, pathlib.Path] = {}
+    for path in files:
+        base = normalise_stem_name(path.stem)
+        key = base
+        suffix = 2
+        while key in mapped:
+            key = f"{base}_{suffix}"
+            suffix += 1
+        mapped[key] = path
+    if not mapped:
+        raise ValueError(f"no audio stem files found in {source_dir}")
+
+    target_dir = stems_dir(audio, model_tag)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    written: dict[str, str] = {}
+    for key, src in mapped.items():
+        dest = target_dir / f"{key}{src.suffix.lower()}"
+        if dest.exists():
+            dest.unlink()
+        try:
+            os.link(src, dest)
+        except OSError:
+            shutil.copyfile(src, dest)
+        written[key] = dest.name
+    write_json(
+        {
+            "version": STORE_VERSION,
+            "audio": str(resolved(audio)),
+            "stamp": list(file_stamp(audio)),
+            "model": model_tag,
+            "rate": 0,
+            "stems": written,
+        },
+        target_dir / MANIFEST,
+    )
+    found = find_stems(audio, model_tag)
+    return found or {}
 
 
 def _slug(model: str) -> str:
@@ -179,15 +420,17 @@ def instrumental(stems: dict[str, Any]) -> tuple[str, Any]:
     A two-stem model names it; a four-stem one has no such stem at all, so what is left after the
     voice is summed into it, in a stable order so two runs of the same audio add up the same way.
     """
-    import numpy
-
     if STEM_INSTRUMENTAL in stems:
         return STEM_INSTRUMENTAL, stems[STEM_INSTRUMENTAL]
     parts = [name for name in sorted(stems) if name != STEM_VOCALS]
     if not parts:
         available = ", ".join(sorted(stems)) or "nothing"
         raise ValueError(f"no instrumental stem to keep; the separator returned {available}")
-    return STEM_INSTRUMENTAL, numpy.sum([stems[name] for name in parts], axis=0)
+    # accumulate into one copy instead of stacking all parts into a temporary of its own
+    summed = stems[parts[0]].copy()
+    for name in parts[1:]:
+        summed += stems[name]
+    return STEM_INSTRUMENTAL, summed
 
 
 def separate(audio: str, parameters: dict, queue) -> None:
@@ -202,8 +445,8 @@ def separate(audio: str, parameters: dict, queue) -> None:
     try:
         try:
             queue.put(("log", f"separation model {model}"))
-            if model not in MODELS:
-                raise ValueError(f"unknown separation model {model!r}, expected one of {', '.join(MODELS)}")
+            if model not in known_model_names():
+                raise ValueError(f"unknown separation model {model!r}, pick one from pymss's supported model list")
             rate, stems = _split(
                 audio,
                 model,
@@ -221,7 +464,16 @@ def separate(audio: str, parameters: dict, queue) -> None:
             queue.put(("log", MISSING))
             raise
     except Exception:  # the child must report a crash rather than take the queue down with it
-        queue.put(("error", traceback.format_exc()))
+        report = traceback.format_exc()
+        if is_memory_error(report):
+            report = report.rstrip("\n") + "\n" + MEMORY_HINT + "\n"
+        queue.put(("error", report))
+
+
+def is_memory_error(report: str) -> bool:
+    """True when a traceback is an allocator / virtual-memory (page-file) failure, CUDA or CPU."""
+    lowered = report.lower()
+    return any(token.lower() in lowered for token in _MEMORY_TOKENS)
 
 
 def _split(
@@ -238,24 +490,36 @@ def _split(
     """
     for name in THREAD_VARIABLES:
         os.environ.setdefault(name, "1")
-    import pymss
-
-    pymss.download_model(model, model_dir=str(models_root()))
-    notice()
-    separator = pymss.MSSeparator.from_model_name(
-        model,
-        model_dir=str(models_root()),
-        download=False,
-        device=device,
-        output_format="wav",
-        progress_callback=progress,
-    )
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+    previous_visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if device == "cpu":
+        # a CPU run must not bring up a CUDA context or reserve GPU driver memory it never uses
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""
     try:
-        rate = int(separator.config.audio.get("sample_rate", 44100))
-        mix, _ = pymss.load_audio(audio, sr=rate, mono=False)
-        results = separator.separate(mix, pbar=False)
+        import pymss
+
+        pymss.download_model(model, model_dir=str(models_root()))
+        notice()
+        separator = pymss.MSSeparator.from_model_name(
+            model,
+            model_dir=str(models_root()),
+            download=False,
+            device=device,
+            output_format="wav",
+            progress_callback=progress,
+        )
+        try:
+            rate = int(separator.config.audio.get("sample_rate", 44100))
+            mix, _ = pymss.load_audio(audio, sr=rate, mono=False)
+            results = separator.separate(mix, pbar=False)
+        finally:
+            separator.close()
     finally:
-        separator.close()
+        if device == "cpu":
+            if previous_visible is None:
+                os.environ.pop("CUDA_VISIBLE_DEVICES", None)
+            else:
+                os.environ["CUDA_VISIBLE_DEVICES"] = previous_visible
     # a two-stem model answers with "Vocals" and "Instrumental", a four-stem one in lowercase
     stems = {str(name).lower(): audio_array for name, audio_array in results.items()}
     name, summed = instrumental(stems)
@@ -302,7 +566,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         prog="namioto-cli separate", description="Separate an audio file into the stems a transcription engine wants"
     )
     parser.add_argument("audio", type=pathlib.Path, help="audio file to separate")
-    parser.add_argument("--model", help=f"separator to run, one of {', '.join(MODELS)}; $NAMIOTO_SEPARATION_MODEL wins")
+    parser.add_argument("--model", help="separator from pymss's supported catalog; $NAMIOTO_SEPARATION_MODEL wins")
     parser.add_argument(
         "--device",
         choices=("auto", "cpu", "cuda"),
@@ -316,9 +580,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     model = model_name(args.model)
-    if model not in MODELS:
-        expected = ", ".join(MODELS)
-        print(f"No model to use: unknown separation model {model!r}, expected one of {expected}", file=sys.stderr)
+    if model not in known_model_names():
+        print(f"No model to use: unknown separation model {model!r} (not in pymss's supported list)", file=sys.stderr)
         return 2
     try:
         rate, stems = _split(

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import multiprocessing
 import pathlib
+from dataclasses import replace
 import queue
 import shutil
 from collections.abc import Callable
@@ -82,7 +83,17 @@ class TranscriptionDialog(QDialog):
     `accept()` means the caller replaces channel 0 with `notes()`; a finished run accepts on its own.
     """
 
-    def __init__(self, audio: str, tempo: float, parent=None, channel_has_notes: bool = False, offset: float = 0.0):
+    def __init__(
+        self,
+        audio: str,
+        tempo: float,
+        parent=None,
+        channel_has_notes: bool = False,
+        offset: float = 0.0,
+        *,
+        engine: str | None = None,
+        separate_first: bool | None = None,
+    ):
         super().__init__(parent)
         self.setWindowTitle(tr("Transcribe"))
         self.audio = str(audio)
@@ -108,6 +119,14 @@ class TranscriptionDialog(QDialog):
         self._timer.timeout.connect(self._poll)
 
         self.form = self._build_form()
+        if engine is not None:
+            for field, _read, write in self._fields:
+                if field.name == "engine":
+                    write(engine)
+        if separate_first is not None:
+            for field, _read, write in self._separation_fields:
+                if field.name == "enabled":
+                    write(bool(separate_first))
         self.progress = QProgressBar()
         self.progress.setRange(0, 1)
         self.progress.setValue(0)
@@ -197,9 +216,19 @@ class TranscriptionDialog(QDialog):
         form = QFormLayout()
         form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         for item in separation.PARAMETERS:
-            editor, read, write = field_editor(self._separation_parameters[item.name], item)
-            add_row(form, editor, item)
-            self._separation_fields.append((item, read, write))
+            value = self._separation_parameters[item.name]
+            row_item = item
+            if item.name == "model":
+                options = separation.model_options()
+                names = [name for name, _label in options]
+                labels = [label for _name, label in options]
+                if value and value not in names:
+                    names.insert(0, value)
+                    labels.insert(0, value)
+                row_item = replace(item, choices=tuple(names), labels=tuple(labels))
+            editor, read, write = field_editor(value, row_item)
+            add_row(form, editor, row_item)
+            self._separation_fields.append((row_item, read, write))
         heading = advanced_section(form, tr("Source"))
         layout.addWidget(heading)
         layout.addLayout(form)

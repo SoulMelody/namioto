@@ -280,3 +280,139 @@ def test_the_command_line_writes_into_the_cache(monkeypatch, audio, capsys) -> N
     assert len(printed) == 2
     assert all(pathlib.Path(path).is_file() for path in printed)
     assert separation.find_stems(str(audio), separation.MODELS[0]) is not None
+
+
+def test_display_stems_is_dynamic_for_two_four_six_or_custom_counts() -> None:
+    two = {"vocals": 1, "instrumental": 2}
+    assert separation.display_stems(two) == ["vocals", "instrumental"]
+    four = {"instrumental": 5, "other": 4, "bass": 3, "drums": 2, "vocals": 1}
+    assert separation.display_stems(four) == ["vocals", "drums", "bass", "other"]
+    six = {"piano": 7, "guitar": 6, "vocals": 1, "drums": 2, "bass": 3, "other": 4, "sax": 8}
+    assert separation.display_stems(six) == ["vocals", "drums", "bass", "guitar", "piano", "other", "sax"]
+
+
+def test_normalise_stem_name_handles_aliases_and_no_vocals() -> None:
+    assert separation.normalise_stem_name("Vocals") == "vocals"
+    assert separation.normalise_stem_name("track_bass_01.wav") == "bass"
+    assert separation.normalise_stem_name("no_vocals.wav") == "instrumental"
+    assert separation.normalise_stem_name("Saxophone Solo.flac") == "saxophone_solo"
+
+
+def test_select_channel_audio_left_right_mid_side_mono() -> None:
+    import numpy as np
+
+    stereo = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np.float32)
+    assert np.allclose(separation.select_channel_audio(stereo, "left"), [1.0, 2.0])
+    assert np.allclose(separation.select_channel_audio(stereo, "right"), [3.0, 4.0])
+    assert np.allclose(separation.select_channel_audio(stereo, "sum"), [4.0, 6.0])
+    assert np.allclose(separation.select_channel_audio(stereo, "side"), [-2.0, -2.0])
+    assert np.allclose(separation.select_channel_audio(stereo, "mono"), [2.0, 3.0])
+    with pytest.raises(ValueError):
+        separation.select_channel_audio(stereo, "mid")
+
+
+def test_import_external_stems_caches_and_refreshes_dynamically(audio, tmp_path) -> None:
+    folder = tmp_path / "external_stems"
+    folder.mkdir()
+    (folder / "Lead Vocal.wav").write_bytes(b"R")
+    (folder / "Bass.flac").write_bytes(b"B")
+    (folder / "Piano.wav").write_bytes(b"P")
+
+    found = separation.import_external_stems(str(audio), folder)
+    assert set(found) == {"vocals", "bass", "piano"}
+    assert separation.find_stems(str(audio), separation.EXTERNAL_MODEL) == found
+    for path in found.values():
+        assert path.is_file() and path.parent == separation.stems_dir(str(audio), separation.EXTERNAL_MODEL)
+
+    # re-importing a smaller folder replaces the manifest so old keys do not linger
+    small = tmp_path / "small_stems"
+    small.mkdir()
+    (small / "OnlyDrums.wav").write_bytes(b"D")
+    again = separation.import_external_stems(str(audio), small)
+    assert set(again) == {"drums"}
+    assert set(separation.find_stems(str(audio), separation.EXTERNAL_MODEL)) == {"drums"}
+
+    empty = tmp_path / "empty_stems"
+    empty.mkdir()
+    with pytest.raises(ValueError):
+        separation.import_external_stems(str(audio), empty)
+
+
+def test_instrumental_does_not_mutate_the_input_stems() -> None:
+    bass = numpy.ones(4)
+    drums = numpy.full(4, 2.0)
+    _name, summed = separation.instrumental({"bass": bass, "drums": drums})
+    assert numpy.allclose(summed, 3.0)
+    assert numpy.allclose(bass, 1.0) and numpy.allclose(drums, 2.0)
+
+
+def test_memory_failure_appends_page_file_guidance(monkeypatch, audio) -> None:
+    def boom(*_a, **_k):
+        raise MemoryError("DefaultCPUAllocator: can't allocate memory")
+
+    monkeypatch.setattr(separation, "_split", boom)
+    channel: queue.Queue = queue.Queue()
+    separation.separate(str(audio), separation.default_parameters(), channel)
+    messages = drain(channel)
+    assert messages[-1][0] == "error"
+    assert separation.MEMORY_HINT in messages[-1][1]
+    assert separation.is_memory_error("torch.cuda.OutOfMemoryError: CUDA out of memory")
+    assert not separation.is_memory_error("ValueError: unknown separation model")
+
+
+def test_cpu_split_hides_cuda_during_run_and_restores_env(monkeypatch, audio) -> None:
+    import os
+
+    seen = {}
+
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0")
+    fake_pymss(monkeypatch)
+    orig_download = sys.modules["pymss"].download_model
+
+    def spy_download(*a, **k):
+        seen["visible_during"] = os.environ.get("CUDA_VISIBLE_DEVICES")
+        return orig_download(*a, **k)
+
+    sys.modules["pymss"].download_model = spy_download
+    channel: queue.Queue = queue.Queue()
+    separation.separate(str(audio), dict(separation.default_parameters(), device="cpu"), channel)
+    assert drain(channel)[-1][0] == "done"
+    assert seen["visible_during"] == ""
+    assert os.environ.get("CUDA_VISIBLE_DEVICES") == "0"
+
+
+def test_pymss_catalog_options_pin_defaults_and_accept_catalog_models(monkeypatch) -> None:
+    import types
+
+    separation.clear_model_cache()
+    entries = [
+        types.SimpleNamespace(
+            name="my_six_stem.ckpt", primary_category="music_stems", secondary_category="six_stem",
+            secondary_category_cn="六轨分离", sort_key="",
+        ),
+        types.SimpleNamespace(
+            name="HTDemucs4.th", primary_category="music_stems", secondary_category="four_stem",
+            secondary_category_cn="四轨分离", sort_key="",
+        ),
+        types.SimpleNamespace(
+            name="karaoke_model.ckpt", primary_category="karaoke", secondary_category="karaoke",
+            secondary_category_cn="卡拉OK", sort_key="",
+        ),
+    ]
+    fake = types.ModuleType("pymss")
+    fake.list_models = lambda supported=None, include_user=False: list(entries)
+    monkeypatch.setitem(sys.modules, "pymss", fake)
+    try:
+        opts = separation.model_options()
+        assert [name for name, _l in opts[:3]] == list(separation.MODELS)  # defaults pinned first
+        assert len(opts) == 5  # HTDemucs4.th deduplicated, 3 more dynamic names appended
+        names = [name for name, _l in opts]
+        assert "my_six_stem.ckpt" in names and "karaoke_model.ckpt" in names
+        assert separation.coerce_parameters({"model": "my_six_stem.ckpt"})["model"] == "my_six_stem.ckpt"
+        # unknown names still fall back to the default rather than entering the run unchecked
+        assert separation.coerce_parameters({"model": "made_up_nope.ckpt"})["model"] == separation.MODELS[0]
+
+        separation.save_parameters(dict(separation.default_parameters(), model="my_six_stem.ckpt"))
+        assert separation.load_parameters()["model"] == "my_six_stem.ckpt"
+    finally:
+        separation.clear_model_cache()

@@ -27,10 +27,31 @@ BLOCK_FRAMES = 1024
 FINISHED_POLL_MS = 50
 
 
-def load_song(path: str | Path) -> tuple[np.ndarray, int]:
-    """Decode a file into one mono buffer at the engine rate, ready for the native engine."""
-    samples, _sample_rate = decode_audio(path, sr=ENGINE_RATE, mono=True)
-    return np.ascontiguousarray(samples, dtype=np.float32), ENGINE_RATE
+def load_song(path: str | Path, mode: str = "mono") -> tuple[np.ndarray, int]:
+    """Decode a file into one mono buffer at the engine rate, selecting `mode` (`left`/`right`/`sum`/`side`).
+
+    The native engine plays a mono buffer; decoding stereo first and selecting here lets L, R, Mid
+    (`sum`) and Side (`side`) audition without changing the engine. `mono` is the usual downmix.
+    """
+    from namioto.analysis.separation import select_channel_audio
+
+    samples, _sample_rate = decode_audio(path, sr=ENGINE_RATE, mono=False)
+    selected = select_channel_audio(samples, mode)
+    return selected, ENGINE_RATE
+
+
+def mix_songs(paths, mode: str = "mono", gains=None) -> tuple[np.ndarray, int]:
+    """Decode and sum several stem files (soloed parts) into one mono buffer for the engine."""
+    buffers = []
+    weights = list(gains) if gains is not None else []
+    for index, path in enumerate(paths):
+        data, _rate = load_song(path, mode)
+        gain = weights[index] if index < len(weights) else 1.0
+        buffers.append(data * gain)
+    if not buffers:
+        return np.zeros(1, dtype=np.float32), ENGINE_RATE
+    mixed = np.sum(np.stack(buffers, axis=0), axis=0)
+    return np.ascontiguousarray(mixed, dtype=np.float32), ENGINE_RATE
 
 
 class SongPlayer(QObject):
@@ -56,6 +77,9 @@ class SongPlayer(QObject):
     def load(self, samples: np.ndarray, sample_rate: int) -> None:
         if sample_rate != self._sample_rate:
             samples = librosa.resample(samples, orig_sr=sample_rate, target_sr=self._sample_rate)
+        samples = np.asarray(samples, dtype=np.float32)
+        if samples.ndim > 1:
+            samples = samples.mean(axis=0)
         self._output.load(np.ascontiguousarray(samples, dtype=np.float32))
         # loading can re-aim the engine, and a setting the window made before the song was chosen
         # belongs to the song that just arrived, not to the one that was never there

@@ -84,8 +84,12 @@ class SpectrumImage:
         self._image = QImage(rows.data, width, height, width * 4, QImage.Format.Format_RGB32)
 
 
+class _SpectrumCancelled(Exception):
+    """Raised inside `analyse`'s progress callback to unwind a superseded analysis early."""
+
+
 class SpectrumLoader(LoadingThread):
-    """Analyses a file off the GUI thread."""
+    """Analyses a file off the GUI thread; an optional cancel event stops it at the next block."""
 
     loaded = Signal(object)
     progress = Signal(int, int)
@@ -99,6 +103,7 @@ class SpectrumLoader(LoadingThread):
         fft_points: int = 8192,
         a4: float = 440.0,
         parent=None,
+        cancel_event=None,
     ):
         super().__init__(path, parent)
         self.channels = channels
@@ -106,19 +111,29 @@ class SpectrumLoader(LoadingThread):
         self.t_num = t_num
         self.fft_points = fft_points
         self.a4 = a4
+        self.cancel_event = cancel_event
 
     def load(self) -> None:
-        self.loaded.emit(
-            analyse(
+        if self.cancel_event is not None and self.cancel_event.is_set():
+            return
+        try:
+            result = analyse(
                 self.path,
                 channels=self.channels,
                 backend=self.backend,
                 t_num=self.t_num,
                 fft_points=self.fft_points,
                 a4=self.a4,
-                progress=lambda done, total: self.progress.emit(done, total),
+                progress=self._report_progress,
             )
-        )
+        except _SpectrumCancelled:
+            return  # superseded by a newer source: finish the thread quietly, emit nothing
+        self.loaded.emit(result)
+
+    def _report_progress(self, done: int, total: int) -> None:
+        if self.cancel_event is not None and self.cancel_event.is_set():
+            raise _SpectrumCancelled
+        self.progress.emit(done, total)
 
 
 class HarmonicLoader(LoadingThread):
