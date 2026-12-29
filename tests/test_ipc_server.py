@@ -20,6 +20,7 @@ from namioto import ipc, midi
 from namioto import settings as store
 from namioto.channels import Channel
 from namioto.ui.app import MainWindow
+from namioto.ui.ipc_commands import WindowBridge
 
 TIMEOUT = 5.0
 
@@ -250,6 +251,21 @@ def test_quantize_snaps_to_the_named_cell(qt_app, endpoint):
     call(qt_app, endpoint, "document.add_notes", {"notes": [{"pitch": 60, "start": 0.31, "duration": 0.37}]})
     assert call(qt_app, endpoint, "document.quantize", {"cell": 0.5}) == {"quantized": True}
     note = call(qt_app, endpoint, "document.notes")["notes"][0]
+    assert note["start"] == pytest.approx(0.25)
+    assert note["duration"] == pytest.approx(0.5)
+
+
+def test_quantize_after_a_reset_uses_the_default_tempo(window):
+    # set_bpm(96.5) earlier in the session must not survive reset_document inside the roll:
+    # without a tempo-map reset, 0.5 beat would convert back to 0.310881 s at 96.5 BPM
+    window.transport.bpm.setValue(96.5)
+    window.transport.grid_offset.setValue(-120)
+    window.reset_document()
+    bridge = WindowBridge.__new__(WindowBridge)
+    bridge.window = window
+    bridge.add_notes({"notes": [{"pitch": 60, "start": 0.31, "duration": 0.37}]})
+    assert bridge.quantize({"cell": 0.5}) == {"quantized": True}
+    note = bridge.notes({})["notes"][0]
     assert note["start"] == pytest.approx(0.25)
     assert note["duration"] == pytest.approx(0.5)
 
