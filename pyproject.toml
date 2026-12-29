@@ -27,9 +27,9 @@ namioto = "namioto.ui.app:main"
 namioto-cli = "namioto.cli:main"
 namioto-ctl = "namioto.ipc:main"
 
-# the runtime the analysis jobs open a model with. `cpu` and `webgpu` share the plain `onnxruntime`
-# build, the WebGPU device being a plugin execution provider on top of it, while `cuda` is a build of
-# its own; that build provides the same `onnxruntime` module, so it conflicts with both. torch is
+# the runtime the analysis jobs open a model with. `cpu` and `vulkan` share the plain `onnxruntime`
+# build (the WebGPU plugin execution provider is shipped in `vulkan`), while `cuda` is a build of
+# its own; that build provides the same `onnxruntime` module, so it conflicts with them. torch is
 # split the same way: the CPU wheel and the CUDA wheel both provide `torch`, so they cannot coexist
 [project.optional-dependencies]
 # CUDA wheels exist for Linux and Windows only. On macOS the marker drops every requirement, so the
@@ -46,7 +46,20 @@ cuda = [
 # Qwen ASR runs on onnxruntime alone and is not part of these torch extras.
 cpu = [
   "onnxruntime>=1.32.0",
+  "onnxruntime-ep-mlx ; sys_platform == 'darwin' and platform_machine == 'arm64'",
+  "torch ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+  "torchaudio ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+  "astraf0==0.1.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+  "muscriptor==0.4.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+]
+# Vulkan inference: onnxruntime-ep-webgpu serves ONNX models through WebGPU on a Vulkan driver,
+# and torchvulkan registers PyTorch's native `vulkan` device for the torch models. Self-contained
+# with plain onnxruntime and CPU torch wheels (Vulkan compute does not need CUDA torch). Upstream
+# torchvulkan wheels cover Windows x86_64, Linux x86_64 and macOS arm64 only.
+vulkan = [
+  "onnxruntime>=1.32.0",
   "onnxruntime-ep-webgpu",
+  "torchvulkan ; sys_platform == 'win32' or (sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'darwin' and platform_machine == 'arm64')",
   "torch ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
   "torchaudio ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
   "astraf0==0.1.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
@@ -105,6 +118,7 @@ environments = [
 # told they conflict so it refuses the pair instead of producing a broken environment (pip cannot)
 conflicts = [
   [{ extra = "cpu" }, { extra = "cuda" }],
+  [{ extra = "vulkan" }, { extra = "cuda" }],
 ]
 
 # torch is not on PyPI as one package: the CPU wheel and the CUDA wheel are published on their own
@@ -123,8 +137,10 @@ explicit = true
 torch = [
   { index = "pytorch-cu134", extra = "cuda" },
   { index = "pytorch-cpu", extra = "cpu" },
+  { index = "pytorch-cpu", extra = "vulkan" },
 ]
 torchaudio = [
   { index = "pytorch-cu134", extra = "cuda" },
   { index = "pytorch-cpu", extra = "cpu" },
+  { index = "pytorch-cpu", extra = "vulkan" },
 ]

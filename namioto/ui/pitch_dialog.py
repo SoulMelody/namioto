@@ -115,6 +115,8 @@ class PitchDialog(QDialog):
         self.device = QComboBox()
         self.device.addItem(tr("CPU"), "cpu")
         self.device.addItem(tr("CUDA"), "cuda")
+        self.device.addItem(tr("Vulkan"), "vulkan")
+        self.device.addItem(tr("MLX (MPS)"), "mps")
         self.threshold = QDoubleSpinBox()
         self.threshold.setDecimals(3)
         self.threshold.setRange(0, 1)

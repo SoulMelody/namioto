@@ -45,9 +45,11 @@ def analyse_pitch(
         except ImportError as exc:
             raise RuntimeError("AstraF0 requires namioto[cpu] or namioto[cuda]") from exc
 
+        from namioto.analysis import devices
+
         if device == "cuda" and not torch.cuda.is_available():
             raise RuntimeError("CUDA is unavailable")
-        model = AstraF0().to(device)
+        model = AstraF0().to(devices.torch_target(device))
         values: list[Sample] = []
         for i in range(first, end, _CHUNK):
             if cancelled():

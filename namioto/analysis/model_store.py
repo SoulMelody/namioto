@@ -168,7 +168,8 @@ def unpack(name: str, archive: pathlib.Path, parts: tuple[str, ...] = ()) -> pat
 
 
 def providers(key: str) -> tuple[str, ...]:
-    """The ONNX Runtime providers a name stands for."""
+    """The ONNX Runtime providers a name stands for (`webgpu` kept as an alias of `vulkan`)."""
+    key = devices._ALIASES.get(key, key)
     if key not in PROVIDERS:
         raise ValueError(f"unknown provider {key!r}, expected one of {', '.join(PROVIDERS)}")
     return PROVIDERS[key]

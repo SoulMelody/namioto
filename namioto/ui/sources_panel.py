@@ -119,7 +119,7 @@ class AudioSourcesPanel(QWidget):
         controls = QHBoxLayout()
         self.category_combo = QComboBox()
         self.device_combo = QComboBox()
-        for label, value in (("Auto", "auto"), ("CPU", "cpu"), ("CUDA", "cuda")):
+        for label, value in (("Auto", "auto"), ("CPU", "cpu"), ("CUDA", "cuda"), ("Vulkan", "vulkan"), ("MLX", "mlx")):
             self.device_combo.addItem(label, value)
         controls.addWidget(self.category_combo, 1)
         controls.addWidget(self.device_combo)

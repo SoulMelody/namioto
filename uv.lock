@@ -16,6 +16,9 @@ supported-markers = [
 conflicts = [[
     { package = "namioto", extra = "cpu" },
     { package = "namioto", extra = "cuda" },
+], [
+    { package = "namioto", extra = "cuda" },
+    { package = "namioto", extra = "vulkan" },
 ]]
 
 [[package]]
@@ -54,13 +57,13 @@ name = "astraf0"
 version = "0.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torch", version = "2.16.0+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torchaudio", version = "2.11.1", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torchaudio", version = "2.11.1+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torchaudio", version = "2.11.1+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torchcodec", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
+    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torch", version = "2.16.0+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torchaudio", version = "2.11.1", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torchaudio", version = "2.11.1+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torchaudio", version = "2.11.1+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torchcodec", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/38/ec/b3a27baa44c1b1fe7776b21386e9f915776fdf896aad5b9e81606dfeb04b/astraf0-0.1.0.tar.gz", hash = "sha256:d7bfce2efd0dda390bd273843f1e9ee807a8229935563f2b92f146705b227bd5", size = 4071956, upload-time = "2026-12-26T04:26:52.452Z" }
 wheels = [
@@ -92,16 +95,16 @@ name = "beat-this"
 version = "1.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "einops", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "numpy", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "rotary-embedding-torch", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "soxr", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torch", version = "2.16.0+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torchaudio", version = "2.11.1", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torchaudio", version = "2.11.1+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torchaudio", version = "2.11.1+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "einops", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "numpy", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "rotary-embedding-torch", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "soxr", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torch", version = "2.16.0+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torchaudio", version = "2.11.1", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torchaudio", version = "2.11.1+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torchaudio", version = "2.11.1+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d1/c4/7ce01e047c1e8d99490e95172d710e08901c24fb24e19a5dd4f885177c99/beat_this-1.1.0.tar.gz", hash = "sha256:3017c741f972972a650edcaccfe5760687fe4f5587feaa98896d90f866c2435c", size = 40635, upload-time = "2026-04-14T10:16:39.5Z" }
 wheels = [
@@ -221,7 +224,7 @@ name = "cuda-bindings"
 version = "13.5.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cuda-pathfinder", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "cuda-pathfinder", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/04/0a/05a4f5e2b81838419b77c97f6d6d9de706d5461f25dcd3063ad4bd5b95fb/cuda_bindings-13.5.1-cp313-cp313-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:b69a347ba7b5e16e8a300d1b85754f0d6990e7d71654b3ca3cbec230713ce091", size = 7372466, upload-time = "2026-12-08T01:03:34.339Z" },
@@ -245,96 +248,51 @@ wheels = [
 
 [[package]]
 name = "cuda-toolkit"
-version = "13.2.2"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/3d/62/854e4a141f5e87e5425513bad2a742a6260acfe06ef148001b5362148f31/cuda_toolkit-13.2.2-py2.py3-none-any.whl", hash = "sha256:d12edc1aad1356236a2ee10c0d794b1aff5d3e79bfeca54867c3bb8e5afd87b0", size = 2607, upload-time = "2026-07-16T10:13:01.07Z" },
-]
-
-[package.optional-dependencies]
-cudart = [
-    { name = "nvidia-cuda-runtime", version = "13.2.86", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-]
-cufft = [
-    { name = "nvidia-cufft", version = "12.2.0.57", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-]
-cufile = [
-    { name = "nvidia-cufile", version = "1.17.1.22", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-]
-cupti = [
-    { name = "nvidia-cuda-cupti", version = "13.2.86", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-]
-cusparse = [
-    { name = "nvidia-cusparse", version = "12.7.10.12", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-]
-nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-]
-nvrtc = [
-    { name = "nvidia-cuda-nvrtc", version = "13.2.86", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-]
-nvtx = [
-    { name = "nvidia-nvtx", version = "13.2.86", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-]
-
-[[package]]
-name = "cuda-toolkit"
 version = "13.4.3"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-    "platform_machine == 'AMD64' and sys_platform == 'win32'",
-]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/2f/5f/016d1ea09ce3a627e8b607068ba8c92696af5298fc34586069bf60067985/cuda_toolkit-13.4.3-py2.py3-none-any.whl", hash = "sha256:c56be2a9f538653ef5b1aa27787ed046ea08afa10bd55e95335a35fd196ac14e", size = 2690, upload-time = "2026-10-14T19:45:07.466Z" },
 ]
 
 [package.optional-dependencies]
 cublas = [
-    { name = "nvidia-cublas", version = "13.8.0.4", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-cuda-nvrtc", version = "13.4.92", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-cublas", version = "13.8.0.4", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 cudart = [
-    { name = "nvidia-cuda-runtime", version = "13.4.92", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-cuda-runtime", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 cufft = [
-    { name = "nvidia-cufft", version = "12.4.0.43", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-cufft", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 cufile = [
-    { name = "nvidia-cufile", version = "1.19.1.55", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-cufile", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", version = "13.4.92", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-cuda-cupti", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 curand = [
-    { name = "nvidia-curand", marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-curand", marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 cusolver = [
-    { name = "nvidia-cublas", version = "13.8.0.4", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-cusolver", version = "12.3.5.3", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-cusparse", version = "12.8.6.72", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-cublas", version = "13.8.0.4", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-cusolver", version = "12.3.5.3", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-cusparse", marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", version = "12.8.6.72", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-cusparse", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", version = "13.4.92", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", version = "13.4.92", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-nvtx", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 
 [[package]]
@@ -342,11 +300,11 @@ name = "cupti-python"
 version = "13.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cuda-bindings", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "cuda-pathfinder", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "numpy", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-cuda-cupti", version = "13.4.92", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "pyelftools", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "cuda-bindings", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "cuda-pathfinder", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "numpy", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-cuda-cupti", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "pyelftools", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b8/a9/f4a7206076583db3cbc9ece6cc67d8b5392db51977f1902bf5db5c11706d/cupti_python-13.4.0-cp313-cp313-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:4b82fea14349c0262e61aad00e3f6686cd1d8b027d2dabc98631722141948240", size = 5004175, upload-time = "2026-09-10T08:36:15.681Z" },
@@ -375,20 +333,20 @@ wheels = [
 
 [[package]]
 name = "fastapi"
-version = "0.170.1"
+version = "0.170.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "annotated-doc", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "anyio", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "opentelemetry-api", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "pydantic", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "starlette", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "typing-extensions", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "typing-inspection", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
+    { name = "annotated-doc", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "anyio", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "opentelemetry-api", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "pydantic", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "starlette", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "typing-extensions", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "typing-inspection", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/35/89/33e23bac180967ee06c8e160149ca753f8850057a3b1a3b49f5bd7962ffc/fastapi-0.170.1.tar.gz", hash = "sha256:b193cbcdd04fb9ceaab462039042ac651277c4bd9d03f9ad60b909f9c56607c9", size = 582134, upload-time = "2026-12-28T18:23:03.978Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/94/91/a3fd65972b31254ee279dc4c1c42d58444ea38deee46c0a23fc7caf108ef/fastapi-0.170.3.tar.gz", hash = "sha256:cf1487c3dd14e500d41cf15b3ffe0f926f31a167954941ebd3f4406f2a5c22c0", size = 582865, upload-time = "2026-12-29T15:49:28.579Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c0/ae/d3f3187ab0729655d8a0bff579a3f7fd390689c8e1107b5d685f8e030b15/fastapi-0.170.1-py3-none-any.whl", hash = "sha256:25253ed7e676f31d5d5b3992e106407feae8b679667a54630b7fee7c476b80d0", size = 170460, upload-time = "2026-12-28T18:23:02.631Z" },
+    { url = "https://files.pythonhosted.org/packages/31/7d/52223defcf5d50a218e447a5b37088757c78f2d1baf417762e4efa39e365/fastapi-0.170.3-py3-none-any.whl", hash = "sha256:1bc7bfcd9fdc0eea8817a9e97b1eb4dddbe0fa0fd1518e6635eb38e2412655f9", size = 170545, upload-time = "2026-12-29T15:49:27.02Z" },
 ]
 
 [[package]]
@@ -440,16 +398,16 @@ wheels = [
 
 [[package]]
 name = "g2pflow"
-version = "0.5.0"
+version = "0.5.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "filelock" },
     { name = "fugashi" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/95/af/d5d607cdd307b0086ff2ade2fb8da2520b1d4400ffb1b807e3e4aad6d796/g2pflow-0.5.0.tar.gz", hash = "sha256:f54aa229eb9ce9bfa7d52ae21e189b9a633eaeb718c67b3e13e06da0d23e4cec", size = 411358, upload-time = "2026-12-09T06:33:50.798Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/83/26/d561796d6471d85f34471420dbad27052597e3a71e9478b3b37cdd010dd9/g2pflow-0.5.1.tar.gz", hash = "sha256:070cfe48e397382d22a521da9647e92f3f728fbe11a0191dacf220dd00ee7580", size = 412576, upload-time = "2026-12-29T04:40:43.015Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/43/7a/30ee0270bab266c080f8a6cd07eaf3585adf0cd10292108b2a9a65decb44/g2pflow-0.5.0-py3-none-any.whl", hash = "sha256:b010b1255e5220f44dfeec3fb0de039e3e778fe132756499474b8f1b1cc2cddc", size = 376205, upload-time = "2026-12-09T06:33:49.046Z" },
+    { url = "https://files.pythonhosted.org/packages/12/af/29d2d001ebea416501209a8921f4a572076f2c2f7001634b3471259919ca/g2pflow-0.5.1-py3-none-any.whl", hash = "sha256:2fbf10579b8792ffafdc80d9c12dd7c2083434e6ed9702b2c3ee34c4e31501a4", size = 376601, upload-time = "2026-12-29T04:40:41.525Z" },
 ]
 
 [[package]]
@@ -486,8 +444,8 @@ name = "httpcore"
 version = "1.0.9"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "certifi", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "h11", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
+    { name = "certifi", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "h11", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/06/94/82699a10bca87a5556c9c59b5963f2d039dbd239f25bc2a63907a05a14cb/httpcore-1.0.9.tar.gz", hash = "sha256:6e34463af53fd2ab5d807f399a9b45ea31c3dfa2276f15a2c3f00afff6e176e8", size = 85484, upload-time = "2025-04-24T22:06:22.219Z" }
 wheels = [
@@ -538,10 +496,10 @@ name = "httpx"
 version = "0.29.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "anyio", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "certifi", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "httpcore", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "idna", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
+    { name = "anyio", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "certifi", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "httpcore", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "idna", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9a/d5/b4d2c4d397b7c0222635cd069098f232fb5cba31f6749e77b339e263b52c/httpx-0.29.0.tar.gz", hash = "sha256:700928ee6c1f4213795e67c47eba8f8553639069fea89199f71d654e38edc593", size = 141642, upload-time = "2026-11-26T15:58:37.028Z" }
 wheels = [
@@ -684,7 +642,7 @@ name = "markdown-it-py"
 version = "4.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "mdurl", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
+    { name = "mdurl", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d6/42/7307c420a8571c10f5a10ecc9f5cccbb433093f4ba69e03f32efb09e05e6/markdown_it_py-4.4.0.tar.gz", hash = "sha256:fd3818d620986c906b06e15cd8d2013a55fe58c948ce1fe6f2ebf926145a0503", size = 266697, upload-time = "2026-12-16T14:30:19.294Z" }
 wheels = [
@@ -818,22 +776,22 @@ name = "muscriptor"
 version = "0.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "beat-this", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "einops", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "fastapi", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "httpx", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "huggingface-hub", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "mido", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "numpy", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "packaging", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "python-multipart", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "safetensors", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "soundfile", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torch", version = "2.16.0+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "typer", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "uvicorn", extra = ["standard"], marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
+    { name = "beat-this", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "einops", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "fastapi", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "httpx", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "huggingface-hub", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "mido", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "numpy", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "packaging", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "python-multipart", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "safetensors", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "soundfile", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torch", version = "2.16.0+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "typer", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "uvicorn", extra = ["standard"], marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d3/26/e639ce007d8b4953784d7e50efc5d12cfd6ca622d720bca6636dca83c6a1/muscriptor-0.4.0.tar.gz", hash = "sha256:2d487b246e16d73390c9d9fa63b05ea22237777cbdb7584161fd338a1b4ebb57", size = 4659983, upload-time = "2026-10-20T16:00:41.114Z" }
 wheels = [
@@ -864,11 +822,11 @@ cpu = [
     { name = "astraf0" },
     { name = "muscriptor" },
     { name = "onnxruntime" },
-    { name = "onnxruntime-ep-webgpu" },
-    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torchaudio", version = "2.11.1", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torchaudio", version = "2.11.1+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "onnxruntime-ep-mlx", marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
+    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torchaudio", version = "2.11.1", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torchaudio", version = "2.11.1+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 cuda = [
     { name = "astraf0", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
@@ -880,6 +838,17 @@ cuda = [
 separation = [
     { name = "pymss" },
 ]
+vulkan = [
+    { name = "astraf0" },
+    { name = "muscriptor" },
+    { name = "onnxruntime" },
+    { name = "onnxruntime-ep-webgpu" },
+    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torchaudio", version = "2.11.1", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torchaudio", version = "2.11.1+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torchvulkan", marker = "platform_machine == 'x86_64' or sys_platform != 'linux'" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -890,14 +859,18 @@ dev = [
 requires-dist = [
     { name = "astraf0", marker = "(platform_machine != 'x86_64' and extra == 'cpu') or (sys_platform != 'darwin' and extra == 'cpu')", specifier = "==0.1.0" },
     { name = "astraf0", marker = "sys_platform != 'darwin' and extra == 'cuda'", specifier = "==0.1.0" },
+    { name = "astraf0", marker = "(platform_machine != 'x86_64' and extra == 'vulkan') or (sys_platform != 'darwin' and extra == 'vulkan')", specifier = "==0.1.0" },
     { name = "charset-normalizer", specifier = ">=3.5.3" },
     { name = "g2pflow", specifier = ">=0.5" },
     { name = "librosa", specifier = ">=1.1.0" },
     { name = "mido", specifier = ">=1.3.3" },
     { name = "muscriptor", marker = "(platform_machine != 'x86_64' and extra == 'cpu') or (sys_platform != 'darwin' and extra == 'cpu')", specifier = "==0.4.0" },
     { name = "muscriptor", marker = "sys_platform != 'darwin' and extra == 'cuda'", specifier = "==0.4.0" },
+    { name = "muscriptor", marker = "(platform_machine != 'x86_64' and extra == 'vulkan') or (sys_platform != 'darwin' and extra == 'vulkan')", specifier = "==0.4.0" },
     { name = "onnxruntime", marker = "extra == 'cpu'", specifier = ">=1.32.0" },
-    { name = "onnxruntime-ep-webgpu", marker = "extra == 'cpu'" },
+    { name = "onnxruntime", marker = "extra == 'vulkan'", specifier = ">=1.32.0" },
+    { name = "onnxruntime-ep-mlx", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'cpu'" },
+    { name = "onnxruntime-ep-webgpu", marker = "extra == 'vulkan'" },
     { name = "onnxruntime-gpu", marker = "sys_platform != 'darwin' and extra == 'cuda'", specifier = ">=1.32.0" },
     { name = "platformdirs", specifier = ">=4.16.0" },
     { name = "pymss", marker = "extra == 'separation'", specifier = ">=2.6.0" },
@@ -910,10 +883,13 @@ requires-dist = [
     { name = "tokenizers", specifier = ">=1.0.1" },
     { name = "torch", marker = "(platform_machine != 'x86_64' and extra == 'cpu') or (sys_platform != 'darwin' and extra == 'cpu')", index = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu", conflict = { package = "namioto", extra = "cpu" } },
     { name = "torch", marker = "sys_platform != 'darwin' and extra == 'cuda'", index = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134", conflict = { package = "namioto", extra = "cuda" } },
+    { name = "torch", marker = "(platform_machine != 'x86_64' and extra == 'vulkan') or (sys_platform != 'darwin' and extra == 'vulkan')", index = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu", conflict = { package = "namioto", extra = "vulkan" } },
     { name = "torchaudio", marker = "(platform_machine != 'x86_64' and extra == 'cpu') or (sys_platform != 'darwin' and extra == 'cpu')", index = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu", conflict = { package = "namioto", extra = "cpu" } },
     { name = "torchaudio", marker = "sys_platform != 'darwin' and extra == 'cuda'", index = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134", conflict = { package = "namioto", extra = "cuda" } },
+    { name = "torchaudio", marker = "(platform_machine != 'x86_64' and extra == 'vulkan') or (sys_platform != 'darwin' and extra == 'vulkan')", index = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu", conflict = { package = "namioto", extra = "vulkan" } },
+    { name = "torchvulkan", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'vulkan') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'vulkan') or (sys_platform == 'win32' and extra == 'vulkan')" },
 ]
-provides-extras = ["cuda", "cpu", "separation"]
+provides-extras = ["cuda", "cpu", "vulkan", "separation"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=9.2.0" }]
@@ -991,29 +967,13 @@ wheels = [
 
 [[package]]
 name = "nvidia-cublas"
-version = "13.4.3.11"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-]
-dependencies = [
-    { name = "nvidia-cuda-nvrtc", version = "13.2.86", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/87/a1/539b16c54e3f0d15e4739ac4e2855fe022b370d963dd1e3264992353e5d9/nvidia_cublas-13.4.3.11-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:6dcd22a3f6e7feaef1a22bfa98faa101c85673b4986926064f1c220437ea038e", size = 513053856, upload-time = "2026-10-28T16:04:38.534Z" },
-    { url = "https://files.pythonhosted.org/packages/42/4c/88be5ab23a60197dce6c4af7098be80fde0bbd146186d4908e50cc5823ab/nvidia_cublas-13.4.3.11-py3-none-manylinux_2_27_x86_64.whl", hash = "sha256:56682374ec2a1c386b20308a834ebb346c438db29db143e6e75b70b1b0009eea", size = 404880902, upload-time = "2026-10-28T16:05:56.301Z" },
-]
-
-[[package]]
-name = "nvidia-cublas"
 version = "13.8.0.4"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "platform_machine == 'AMD64' and sys_platform == 'win32'",
 ]
 dependencies = [
-    { name = "nvidia-cuda-nvrtc", version = "13.4.92", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c9/9e/0c73b14c14cd32e8b3a028133371f4bf1d9d14b811c515c5fd1201a3c38d/nvidia_cublas-13.8.0.4-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:e22b25be18f8b7d267dbbe2a8ec78e2c69c05762536d299dd0afa2c847115740", size = 552729449, upload-time = "2026-09-16T20:40:37.357Z" },
@@ -1030,7 +990,7 @@ resolution-markers = [
     "platform_machine == 'aarch64' and sys_platform == 'linux'",
 ]
 dependencies = [
-    { name = "nvidia-cuda-nvrtc", version = "13.4.92", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/35/ea/54b9b5f0e0317cc1587353324e6821e16212693c3fde021d88919eaeee2f/nvidia_cublas-13.8.1.7-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:803b9974cd7164a481d0b11c25826498d383d0ef0c372573bc6577a344ddf74e", size = 552728945, upload-time = "2026-09-28T19:53:21.046Z" },
@@ -1049,27 +1009,8 @@ wheels = [
 
 [[package]]
 name = "nvidia-cuda-cupti"
-version = "13.2.86"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/e1/ab/52414925ea803a5f86b994ae97d951e5943ed27a6f1da4a5c4ac09e308af/nvidia_cuda_cupti-13.2.86-py3-none-manylinux_2_25_aarch64.whl", hash = "sha256:d9a5c133f73fcb9013f3ada0da6fb54d4117618d81f3f5a0419417ea6ee829d4", size = 11760263, upload-time = "2026-07-16T09:35:34.643Z" },
-    { url = "https://files.pythonhosted.org/packages/b4/76/a10d9fb5d9a0e46d5f95e5520bd1b2d8ad22a9c0a09d2f8c20c5ee842a96/nvidia_cuda_cupti-13.2.86-py3-none-manylinux_2_25_x86_64.whl", hash = "sha256:8fa29f15dd8336181f961764d9d95236fc6b931dd0c8fcf8cd70aab0c310b586", size = 11988600, upload-time = "2026-07-16T09:36:06.061Z" },
-    { url = "https://files.pythonhosted.org/packages/fd/7a/7dadeb6faa141c07e608d9ed1dcb355c97b11b42f61106e41937e10da643/nvidia_cuda_cupti-13.2.86-py3-none-win_amd64.whl", hash = "sha256:10837e2910753a7726c0243aa113e2bd65c0edee6f6f3e097db1757a8eac2c9e", size = 8175943, upload-time = "2026-07-16T10:00:42.314Z" },
-]
-
-[[package]]
-name = "nvidia-cuda-cupti"
 version = "13.4.92"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-    "platform_machine == 'AMD64' and sys_platform == 'win32'",
-]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f5/0a/7f6a681c3ee6ba841306011bf7044f014392d4821f8362c52c2b19d6f890/nvidia_cuda_cupti-13.4.92-py3-none-manylinux_2_25_aarch64.whl", hash = "sha256:2358645c4607d4298dbe1d1989621ab246bc2efeb53e413be8eba922839946b1", size = 12853334, upload-time = "2026-09-16T20:37:47.245Z" },
     { url = "https://files.pythonhosted.org/packages/c5/ee/95503e04a88440e0d2ea93b1a4378913bc863f7ed8d6ab52d7bf93cb28cd/nvidia_cuda_cupti-13.4.92-py3-none-manylinux_2_25_x86_64.whl", hash = "sha256:037b561575e6983bc4fe1caae644d7a296a8367f451bf6c2a3194f4d0765431c", size = 13058283, upload-time = "2026-09-16T20:37:55.612Z" },
@@ -1078,27 +1019,8 @@ wheels = [
 
 [[package]]
 name = "nvidia-cuda-nvrtc"
-version = "13.2.86"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/1e/39/c58835ec8392a91b8d7bad83760eafc3085f64788b722ec2b44a27b3ca3e/nvidia_cuda_nvrtc-13.2.86-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl", hash = "sha256:8111c5130e967b78222ea2124145f8efe9ce201b752b2579a2513100a53be1c5", size = 47018468, upload-time = "2026-07-16T09:40:35.085Z" },
-    { url = "https://files.pythonhosted.org/packages/13/95/029e91026e1d378cba9fb2cdb62394bb15d06de7586bab73d76397df6b7f/nvidia_cuda_nvrtc-13.2.86-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:1e5d7b411a2eb83f5c71c98d58133a763fc9fa86a4241ee320c5c4782d9ad1fd", size = 44755454, upload-time = "2026-07-16T09:39:59.909Z" },
-    { url = "https://files.pythonhosted.org/packages/dd/4e/2a19f2aa79ffc822c0d2be7c161fcac5a8b43aebd554c79ff982bb44071e/nvidia_cuda_nvrtc-13.2.86-py3-none-win_amd64.whl", hash = "sha256:bf070582c2d8b03f681cea8d34a9de900d808607deb813a826ecb3a585606f9a", size = 40818138, upload-time = "2026-07-16T10:02:27.876Z" },
-]
-
-[[package]]
-name = "nvidia-cuda-nvrtc"
 version = "13.4.92"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-    "platform_machine == 'AMD64' and sys_platform == 'win32'",
-]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/56/9c/1342ebb460ce2afd014ec5a002adc99108e3c53a6b70f399cf64dd1f267d/nvidia_cuda_nvrtc-13.4.92-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl", hash = "sha256:5ce8c97b00b232c4f50c8c4b5a3b68cafee08bdb82ea86f2052ff01d03194f4a", size = 53301733, upload-time = "2026-09-16T20:39:06.686Z" },
     { url = "https://files.pythonhosted.org/packages/4f/73/cf76dc0083d68bd1e29309bc51fc95ada28d4b64d341e945eb3f8ec8edec/nvidia_cuda_nvrtc-13.4.92-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:24b9f5eccc6a5a19779038cf468aecb7cecfa8716269beaef5640bd989d21c28", size = 50927348, upload-time = "2026-09-16T20:38:55.548Z" },
@@ -1107,27 +1029,8 @@ wheels = [
 
 [[package]]
 name = "nvidia-cuda-runtime"
-version = "13.2.86"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/89/d4/fa981071e3d9f29158ca16c69ee617831cd6df4dd47024149c16eec717f8/nvidia_cuda_runtime-13.2.86-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:37844957894bfdecf90243568d21a2cb251b66106915b71459a23c8e6ef2da69", size = 2341433, upload-time = "2026-07-16T09:33:00.116Z" },
-    { url = "https://files.pythonhosted.org/packages/70/c6/8f8c5e893d183082ea78f973aebc7ebc845ee219d68bddac73b0f62490fe/nvidia_cuda_runtime-13.2.86-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:3498247680dfddce31bad102af7e3e26fc795342a3cac64722bb0fa95e7f60f0", size = 2323576, upload-time = "2026-07-16T09:33:28.652Z" },
-    { url = "https://files.pythonhosted.org/packages/1f/7f/0849696e8ea074fd6c30864a235ab232683c71cb8e6a88186d48fc62120f/nvidia_cuda_runtime-13.2.86-py3-none-win_amd64.whl", hash = "sha256:b26f5dd86e67f0eb404ae679185e1c49fe546fa9a47b32dee31312f65ccfe764", size = 3154679, upload-time = "2026-07-16T10:00:09.778Z" },
-]
-
-[[package]]
-name = "nvidia-cuda-runtime"
 version = "13.4.92"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-    "platform_machine == 'AMD64' and sys_platform == 'win32'",
-]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/51/3b/2c6e9d88efa7b3585572760bca5e7da83fa9e06098a9386c7b29c81c46b2/nvidia_cuda_runtime-13.4.92-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:bef071788589550ab02846fcbc732a2b88c2b16f2cd8a0f45d98e68e8c5fb0c8", size = 2509438, upload-time = "2026-09-16T20:37:16.36Z" },
     { url = "https://files.pythonhosted.org/packages/98/8a/3431271f6344874b8f1ac03f16b3d679c91493f8da63f716160403e6d0a0/nvidia_cuda_runtime-13.4.92-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:9641f797da20ce1dd8e779b6e96d08cf9ba564cec8e8225458811ee26423f3a5", size = 2494438, upload-time = "2026-09-16T20:37:21.89Z" },
@@ -1139,9 +1042,8 @@ name = "nvidia-cudnn-cu13"
 version = "9.28.1.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas", version = "13.4.3.11", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-cublas", version = "13.8.0.4", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-cublas", version = "13.8.1.7", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-cublas", version = "13.8.0.4", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-cublas", version = "13.8.1.7", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/08/b2/e50ec98e7d746d194aafab84dfb5a49b29ba1934441ddc613833ea0bdac7/nvidia_cudnn_cu13-9.28.1.4-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:759b6a4919951ed8ec603dec97b96f6a6396c8269b95b3d345526e2471fb433d", size = 597008823, upload-time = "2026-11-06T21:49:26.555Z" },
@@ -1151,32 +1053,10 @@ wheels = [
 
 [[package]]
 name = "nvidia-cufft"
-version = "12.2.0.57"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-]
-dependencies = [
-    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/07/8d/f650e6d527f9d22b5ded906c000eaebb037721c06d4ecd906df62f300979/nvidia_cufft-12.2.0.57-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:1ed438568ae1088ba2c25789d10205d4104b8b140b7bd942e39a787947a0fb74", size = 218244742, upload-time = "2026-07-16T09:47:08.76Z" },
-    { url = "https://files.pythonhosted.org/packages/41/28/868ed0c6ade5e6a75b25166b3cf191f4a2ff58ad618c1e40befb776c97c5/nvidia_cufft-12.2.0.57-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:34da27fadf3979b0b042c43823f0530be8408b86df31ee0108e1ca0b621d4ef6", size = 218258101, upload-time = "2026-07-16T09:47:50.978Z" },
-    { url = "https://files.pythonhosted.org/packages/b2/48/4a943a66093ec0e9e077bf584462d35d9feed297a76078a78582841985f2/nvidia_cufft-12.2.0.57-py3-none-win_amd64.whl", hash = "sha256:89b78b2b60d6ca1fb7dab7d1a4af135d69d586d18a216ca84e51db5901cd41d0", size = 217463602, upload-time = "2026-07-16T10:06:13.575Z" },
-]
-
-[[package]]
-name = "nvidia-cufft"
 version = "12.4.0.43"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-    "platform_machine == 'AMD64' and sys_platform == 'win32'",
-]
 dependencies = [
-    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/41/f1/bb8cc4e1ffee345a51fe4cf656352bc705274431dcbd6c23ed9f00585ec7/nvidia_cufft-12.4.0.43-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:3938644a5b594e06d396e02d6e52bdd84589b3c1f3a8a127a2704211c2abc441", size = 161750525, upload-time = "2026-09-16T20:41:56.892Z" },
@@ -1186,25 +1066,8 @@ wheels = [
 
 [[package]]
 name = "nvidia-cufile"
-version = "1.17.1.22"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/fe/fd/4b4157512a131a51e1514d40d0199b1c5b7b10c6856db274ff22e5fe15be/nvidia_cufile-1.17.1.22-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:bec33d7f1f12691dce330275246587569c2ed90b1ce43b0f94b3e1ce9268744b", size = 1226736, upload-time = "2026-04-13T09:52:40.142Z" },
-    { url = "https://files.pythonhosted.org/packages/23/c5/661a73a9042fc5f81cdd5fe6e89f4170b3b33f7962e709987e2b5e5f1381/nvidia_cufile-1.17.1.22-py3-none-manylinux_2_27_x86_64.whl", hash = "sha256:87feaf8c3ad20d3d03a01933181801ff6892bace5c8f0b1e4b48f319d3e62d36", size = 1387670, upload-time = "2026-04-13T09:52:57.783Z" },
-]
-
-[[package]]
-name = "nvidia-cufile"
 version = "1.19.1.55"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d2/01/32b7971199d20b88c2c36b3ef97583a28f4626402ab5504dd3be78d53c9c/nvidia_cufile-1.19.1.55-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:56f00f0aad7b6da086f764cfefe8af3a36b05d4f0849f94717e5e25043a2071d", size = 1326629, upload-time = "2026-09-16T20:42:23.781Z" },
     { url = "https://files.pythonhosted.org/packages/f9/b7/095b69c8a517fd26feaa4377c3946d33d437c01fc31159d1afe1714e1e94/nvidia_cufile-1.19.1.55-py3-none-manylinux_2_27_x86_64.whl", hash = "sha256:971a830d6ad3e160b52085c7340abd3a683e477b8995de9ff8b7912b4138f319", size = 1510820, upload-time = "2026-09-16T20:42:30.312Z" },
@@ -1222,25 +1085,6 @@ wheels = [
 
 [[package]]
 name = "nvidia-cusolver"
-version = "12.2.0.11"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-]
-dependencies = [
-    { name = "nvidia-cublas", version = "13.4.3.11", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-cusparse", version = "12.7.10.12", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/60/df/9e6b603f1d64040ce3e076e9bce1b78e2d588d0aabc9783f351cecd861ab/nvidia_cusolver-12.2.0.11-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:8be097fca28de6be0990ab216ee9b804dd51077e1d1d83acf6c9850650bdc64d", size = 250383075, upload-time = "2026-07-16T09:50:16.355Z" },
-    { url = "https://files.pythonhosted.org/packages/e4/a4/90f7ade9992190788658c3c285f196fdb9bcc3a5bb93a325c245121d22fd/nvidia_cusolver-12.2.0.11-py3-none-manylinux_2_27_x86_64.whl", hash = "sha256:fab5778f6769947389a1a6abc07e635576825a08c0ffc68c3ae7f1392c794b42", size = 227913465, upload-time = "2026-07-16T09:50:56.976Z" },
-    { url = "https://files.pythonhosted.org/packages/02/12/c5c52523ec7970b193837b79f4b892122c24dc5ee5a6b1fae26dae1a31ca/nvidia_cusolver-12.2.0.11-py3-none-win_amd64.whl", hash = "sha256:364511c9974ef1fcde2ca197caebfe0994ece2cb33bc27117eeb88b8cee5c46d", size = 217690140, upload-time = "2026-07-16T10:07:33.457Z" },
-]
-
-[[package]]
-name = "nvidia-cusolver"
 version = "12.3.2.15"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
@@ -1248,9 +1092,9 @@ resolution-markers = [
     "platform_machine == 'aarch64' and sys_platform == 'linux'",
 ]
 dependencies = [
-    { name = "nvidia-cublas", version = "13.8.1.7", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-cusparse", version = "12.8.6.72", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-cublas", version = "13.8.1.7", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-cusparse", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/dd/60/4fe09c2b4bc5f19221038fa13bf2865f9363153f4c36832ca518a68d7544/nvidia_cusolver-12.3.2.15-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:a2a87b02aa59a88220f6c2d28589decb167ba3a575dfe90ec490cac841fe788f", size = 287636669, upload-time = "2026-09-09T17:59:33.242Z" },
@@ -1266,9 +1110,9 @@ resolution-markers = [
     "platform_machine == 'AMD64' and sys_platform == 'win32'",
 ]
 dependencies = [
-    { name = "nvidia-cublas", version = "13.8.0.4", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-cusparse", version = "12.8.6.72", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-cublas", version = "13.8.0.4", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-cusparse", marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/8d/4b/72e7720534dbe83c9f951804ae14f980c09dbd0b2d295b4d77748d42186b/nvidia_cusolver-12.3.5.3-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:42528d8347ca73e0c5c081ac1c9a51561730f50e568d3d185e3938337fd8c646", size = 291074395, upload-time = "2026-10-14T19:22:29.64Z" },
@@ -1278,32 +1122,10 @@ wheels = [
 
 [[package]]
 name = "nvidia-cusparse"
-version = "12.7.10.12"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-]
-dependencies = [
-    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/60/35/abbd278fb6d039fcfb5175efa10a21007a11878bec59920d84854b47d766/nvidia_cusparse-12.7.10.12-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:597eff2cd83e3ab1d1e3a0dce9c9c879d77cf64ec2659bfdb5af6a5d02e7aaa9", size = 169043093, upload-time = "2026-07-16T09:51:37.058Z" },
-    { url = "https://files.pythonhosted.org/packages/bc/46/3a9700cc13f30c9279af9a862363535c814fa27597199b21fd93cad66237/nvidia_cusparse-12.7.10.12-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:25907c75e4db1581685f06f61cc6cdecc04611765516a52373e0a18ebd69fa00", size = 150999307, upload-time = "2026-07-16T09:52:17.727Z" },
-    { url = "https://files.pythonhosted.org/packages/2c/28/355676e73dd07d1a41cc33904a8b4fbb22b6fe97662e5ec47c535fe7e9e3/nvidia_cusparse-12.7.10.12-py3-none-win_amd64.whl", hash = "sha256:6b1e82056a0865c5b4f5da6adbebb15244e9a2b8aeea0838a9cf725e16523c53", size = 149276551, upload-time = "2026-07-16T10:08:16.871Z" },
-]
-
-[[package]]
-name = "nvidia-cusparse"
 version = "12.8.6.72"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-    "platform_machine == 'AMD64' and sys_platform == 'win32'",
-]
 dependencies = [
-    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d1/2e/bf04fbd787d6b227da62abbe3674de5d89460dacebbf5cc97b5717b89a49/nvidia_cusparse-12.8.6.72-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:c3917c86fd419cbd42229b5cccb8bbe5200ed5b7dec3aa86d28e25c90a256e1b", size = 188672939, upload-time = "2026-09-16T20:43:52.751Z" },
@@ -1345,7 +1167,7 @@ name = "nvidia-nvshmem-cu13"
 version = "3.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cuda-cccl", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "nvidia-cuda-cccl", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/49/a3/a17ee2e50d4cdf0a18716d8ded8be8248430f768c87f6807d431681645c2/nvidia_nvshmem_cu13-3.8.0-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:8120175024f52a64323cfc5d645e95ac7345f1ee243a998d140ce19163285294", size = 181881399, upload-time = "2026-09-22T19:28:14.298Z" },
@@ -1354,27 +1176,8 @@ wheels = [
 
 [[package]]
 name = "nvidia-nvtx"
-version = "13.2.86"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/49/ee/16bde09927e7ffacd50b117cd7d1dc764d145f03249fc41fdf6dfba3301f/nvidia_nvtx-13.2.86-py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:968ce72baee2a01791c7d3254000eac81f24677b0b91c62d21b449a1f309c245", size = 153463, upload-time = "2026-07-16T09:41:23.242Z" },
-    { url = "https://files.pythonhosted.org/packages/52/5f/74e2d29240de30a971d59ca20f4a3c4f2720cd49752809eeb4177d385c2c/nvidia_nvtx-13.2.86-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:1c6ae1be92fba569dd271f7b9b3056f99f5642726dc6c53d1b93ae4110c398fb", size = 154292, upload-time = "2026-07-16T09:40:53.791Z" },
-    { url = "https://files.pythonhosted.org/packages/df/b3/00239b7a93d2f44dabce1c2b5579d275e83678d6699727ec43de427523ac/nvidia_nvtx-13.2.86-py3-none-win_amd64.whl", hash = "sha256:7f3f430a87bb1e2db3371832d21a5c1efcf77bef7cacfd772fd71649e121cd58", size = 142533, upload-time = "2026-07-16T10:03:02.777Z" },
-]
-
-[[package]]
-name = "nvidia-nvtx"
 version = "13.4.92"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-    "platform_machine == 'AMD64' and sys_platform == 'win32'",
-]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/1c/19/4d6cbaaa29622a5c24915c00b88d23a626d4962a8597be2e578c5a963bb6/nvidia_nvtx-13.4.92-py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:6d14c3b7a91917892f0f54fca352acd315fbadcc92bdc616a9bc3f626e9f1e28", size = 154603, upload-time = "2026-09-16T20:39:22.293Z" },
     { url = "https://files.pythonhosted.org/packages/28/23/e9534f457fd34d36b5637ccf0b0fb638e637e6a72f395d1e741492119513/nvidia_nvtx-13.4.92-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:d256c3a0f2f5e82de0a529112c630a74744f138b3ce97c6f468f65ca40463c98", size = 155435, upload-time = "2026-09-16T20:39:17.274Z" },
@@ -1404,6 +1207,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/da/50/bcc038601b4c044f07925ac11dc04e8ad4bbea87db9b4b3a2ac0823c6ddb/onnxruntime-1.32.0-cp314-cp314-win_amd64.whl", hash = "sha256:2b08ee990d00ab2ee129c5e039f7339963335a4d76f5bd22bfb4f896ae1cec0a", size = 17123630, upload-time = "2026-11-13T11:07:06.39Z" },
     { url = "https://files.pythonhosted.org/packages/f4/36/3a7a2333b88b7cb30b7b63185467f0476fd78e72ec33a51592edd3c3ead3/onnxruntime-1.32.0-cp314-cp314t-manylinux_2_28_aarch64.whl", hash = "sha256:2c4338c899144fd055a86c1d89424001db60e48a474e198c0fd0d1d577e4b663", size = 23204967, upload-time = "2026-11-13T11:07:12.639Z" },
     { url = "https://files.pythonhosted.org/packages/c2/db/80ef2ff511eb24c21eebea2649a4d2db611107fb35171bf4fd2515ae1070/onnxruntime-1.32.0-cp314-cp314t-manylinux_2_28_x86_64.whl", hash = "sha256:b224d11cfaecc95b85bdbd69f1673a984c7879af5823bb3ff377b9cb90b176fc", size = 27798510, upload-time = "2026-11-13T11:07:15.734Z" },
+]
+
+[[package]]
+name = "onnxruntime-ep-mlx"
+version = "0.31.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "onnxruntime", marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/3d/70/279a2ab11f861d10567e0a965cd15ffe452125b204dd2e0ec198c7d00aae/onnxruntime_ep_mlx-0.31.2.tar.gz", hash = "sha256:49e6953ea7f40d4666ba52acdf213c215953566f47e03a7ece24ecf0674b5539", size = 595229, upload-time = "2026-11-17T04:28:49.502Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9c/70/ae1521f8aa9ac29ab22b248e524bdc4e0113bb347866e167c7ab8c11760b/onnxruntime_ep_mlx-0.31.2-py3-none-macosx_14_0_arm64.whl", hash = "sha256:88b95d4ed81b2710e72c2acf89daeb0aabff5cccca5d36e7ec3d30a58dfbf53f", size = 46248601, upload-time = "2026-11-17T04:28:46.54Z" },
 ]
 
 [[package]]
@@ -1445,7 +1260,7 @@ name = "opentelemetry-api"
 version = "1.46.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "typing-extensions", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
+    { name = "typing-extensions", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ce/34/4c10355ecd42186c1b6585ec1bb8515e7ea2b62aa271664feb60f723e9e1/opentelemetry_api-1.46.2.tar.gz", hash = "sha256:8d740299afccbd592fce4e3b37cb48f5f4719ed1ace5415b6e5db9654725ad16", size = 86882, upload-time = "2026-12-17T10:11:16.518Z" }
 wheels = [
@@ -1593,10 +1408,10 @@ dependencies = [
     { name = "packaging" },
     { name = "pymss-core" },
     { name = "pyyaml" },
-    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torch", version = "2.16.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torch", version = "2.16.0+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torch", version = "2.16.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torch", version = "2.16.0+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
     { name = "tqdm" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/cc/64/bd8af5a5d3fb60405145c358503ef014b63f1c4545c70603f390b4bc899f/pymss-2.6.0.tar.gz", hash = "sha256:fc751c1abfe7b5c635f99b8155f82121368c78c3b98c621357588d64efb06c6c", size = 972640, upload-time = "2026-12-16T03:19:10.673Z" }
@@ -1611,10 +1426,10 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "pyyaml" },
-    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torch", version = "2.16.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torch", version = "2.16.0+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torch", version = "2.16.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torch", version = "2.16.0+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0c/21/5d66d8a5ba2e91058036860fa6d85f29d20752f3a648cc6f3f856d06cc98/pymss_core-0.1.20.tar.gz", hash = "sha256:399292f442100712c1b01d758ef592344596dceac60dcf63d34254400c6f98d2", size = 192834, upload-time = "2026-12-16T02:43:37.523Z" }
 wheels = [
@@ -1739,8 +1554,8 @@ name = "rich"
 version = "15.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "markdown-it-py", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "pygments", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
+    { name = "markdown-it-py", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "pygments", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/c0/8f/0722ca900cc807c13a6a0c696dacf35430f72e0ec571c4275d2371fca3e9/rich-15.0.0.tar.gz", hash = "sha256:edd07a4824c6b40189fb7ac9bc4c52536e9780fbbfbddf6f1e2502c31b068c36", size = 230680, upload-time = "2026-04-12T08:24:00.75Z" }
 wheels = [
@@ -1752,10 +1567,10 @@ name = "rotary-embedding-torch"
 version = "0.9.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "einops", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "torch", version = "2.16.0+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "einops", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torch", version = "2.16.0+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/42/45/a363e3848971bb77bfdbf02895f6d47e0db0b2eca19e3c256195c3511505/rotary_embedding_torch-0.9.2.tar.gz", hash = "sha256:5eb7c8e899af5fb3cfa24f9e5902663183ef77c9e3fa55f478d0de34d183431b", size = 13361, upload-time = "2026-11-07T14:09:09.22Z" }
 wheels = [
@@ -1920,7 +1735,7 @@ name = "starlette"
 version = "1.11.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "anyio", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
+    { name = "anyio", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/91/87/250059077b15ef8892c054aa12a5cf4c7dc9e546c5d91bc07ccfb04c6e56/starlette-1.11.2.tar.gz", hash = "sha256:1b1fea89bb142be4c71d5f5570ad4f113a418c5909c5bb351a69a041a4cd89dc", size = 2752172, upload-time = "2026-12-19T14:19:32.972Z" }
 wheels = [
@@ -2002,13 +1817,13 @@ resolution-markers = [
     "platform_machine == 'arm64' and sys_platform == 'darwin'",
 ]
 dependencies = [
-    { name = "filelock", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "fsspec", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "jinja2", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "networkx", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "setuptools", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "sympy", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "typing-extensions", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "filelock", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "fsspec", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "jinja2", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "networkx", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "setuptools", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "sympy", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "typing-extensions", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 wheels = [
     { url = "https://ftp.sjtu.edu.cn/pytorch-wheels/cpu/torch-2.16.0-cp313-cp313-macosx_14_0_arm64.whl", hash = "sha256:a9f18cd6280485d3a16fb0dc83b3e9e07165281f39c1160e108976ceaae24758" },
@@ -2022,27 +1837,15 @@ version = "2.16.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "platform_machine == 'arm64' and sys_platform == 'darwin'",
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-    "platform_machine == 'AMD64' and sys_platform == 'win32'",
 ]
 dependencies = [
-    { name = "cuda-bindings", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "cuda-toolkit", version = "13.2.2", source = { registry = "https://pypi.org/simple" }, extra = ["cudart", "cufft", "cufile", "cupti", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "filelock", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "fsspec", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "jinja2", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "networkx", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-cublas", version = "13.4.3.11", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-cudnn-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-cusolver", version = "12.2.0.11", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-cusparselt-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-nccl-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-nvshmem-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "setuptools", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "sympy", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "triton", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "typing-extensions", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "filelock", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "fsspec", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "jinja2", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "networkx", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "setuptools", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "sympy", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "typing-extensions", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/1a/6b/bc69aab401c012a055ac1665d78e499c230fdac7beff808000011415d1c7/torch-2.16.0-cp313-cp313-macosx_14_0_arm64.whl", hash = "sha256:a9f18cd6280485d3a16fb0dc83b3e9e07165281f39c1160e108976ceaae24758", size = 125014065, upload-time = "2026-12-17T15:30:48.198Z" },
@@ -2069,13 +1872,13 @@ resolution-markers = [
     "platform_machine == 'AMD64' and sys_platform == 'win32'",
 ]
 dependencies = [
-    { name = "filelock", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "fsspec", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "jinja2", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "networkx", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "setuptools", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "sympy", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "typing-extensions", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "filelock", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "fsspec", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "jinja2", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "networkx", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "setuptools", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "sympy", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "typing-extensions", marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 wheels = [
     { url = "https://ftp.sjtu.edu.cn/pytorch-wheels/cpu/torch-2.16.0%2Bcpu-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:27964b900af9d6ef46fef0f88d33539d81eefb1c01baab9b0b5cb7f93f122d96" },
@@ -2099,25 +1902,25 @@ resolution-markers = [
     "platform_machine == 'AMD64' and sys_platform == 'win32'",
 ]
 dependencies = [
-    { name = "cuda-bindings", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "cuda-pathfinder", marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "cuda-toolkit", version = "13.4.3", source = { registry = "https://pypi.org/simple" }, extra = ["cublas", "curand", "cusolver"], marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "cuda-toolkit", version = "13.4.3", source = { registry = "https://pypi.org/simple" }, extra = ["cudart", "cufft", "cufile", "cupti", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "cupti-python", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "filelock", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "fsspec", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "jinja2", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "networkx", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-cublas", version = "13.8.1.7", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-cudnn-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-cusolver", version = "12.3.2.15", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-cusparselt-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-nccl-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "nvidia-nvshmem-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "setuptools", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "sympy", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "triton", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "typing-extensions", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "cuda-bindings", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "cuda-pathfinder", marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "cuda-toolkit", extra = ["cublas", "curand", "cusolver"], marker = "(sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "cuda-toolkit", extra = ["cudart", "cufft", "cufile", "cupti", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "cupti-python", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "filelock", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "fsspec", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "jinja2", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "networkx", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-cublas", version = "13.8.1.7", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-cudnn-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-cusolver", version = "12.3.2.15", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-cusparselt-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-nccl-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "nvidia-nvshmem-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "setuptools", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "sympy", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "triton", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "typing-extensions", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 wheels = [
     { url = "https://ftp.sjtu.edu.cn/pytorch-wheels/cu134/torch-2.16.0%2Bcu134-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:9d683fae5c55b6f74a0a3e6c6f8466affb4f087c700f6b3f3f2775cecb903e30" },
@@ -2139,7 +1942,7 @@ resolution-markers = [
     "platform_machine == 'arm64' and sys_platform == 'darwin'",
 ]
 dependencies = [
-    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 wheels = [
     { url = "https://ftp.sjtu.edu.cn/pytorch-wheels/cpu/torchaudio-2.11.1-py3-none-macosx_14_0_arm64.whl", hash = "sha256:917667ab3e357d286b0e2405a33dc538e4344d554b72e1b2b03382a4352ca857" },
@@ -2155,7 +1958,7 @@ resolution-markers = [
     "platform_machine == 'AMD64' and sys_platform == 'win32'",
 ]
 dependencies = [
-    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 wheels = [
     { url = "https://ftp.sjtu.edu.cn/pytorch-wheels/cpu/torchaudio-2.11.1%2Bcpu-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:684d418d5aa2c98a8dff9a4e8911825da1109cda9b9e757eaf58ff9428c4577b" },
@@ -2173,7 +1976,7 @@ resolution-markers = [
     "platform_machine == 'AMD64' and sys_platform == 'win32'",
 ]
 dependencies = [
-    { name = "torch", version = "2.16.0+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
+    { name = "torch", version = "2.16.0+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
 ]
 wheels = [
     { url = "https://ftp.sjtu.edu.cn/pytorch-wheels/cu134/torchaudio-2.11.1%2Bcu134-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:1e63b607bcacd699a91350b57e64838cd044fcec8f24605d5cad1fa91a948fe7" },
@@ -2190,6 +1993,24 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/ee/2c/c443160760e5e1a77d6e4462714f6b1060e8323177419a18853e5f1954fd/torchcodec-1.0.0-py3-none-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:f75d205638f98528fc839e1664bedcbfc023fb85c3fb2acad45021a5a4fb3437", size = 8851824, upload-time = "2026-12-02T09:48:14.257Z" },
     { url = "https://files.pythonhosted.org/packages/66/83/217cbee387a4c95d95eaf231944700472cd17a97d336bb3d226875f9e895/torchcodec-1.0.0-py3-none-manylinux_2_27_x86_64.whl", hash = "sha256:8c6e3b826fe8ba9250cf40887a728df15637a251edf0ee18dfee04f733b553da", size = 9981135, upload-time = "2026-12-02T09:48:17.526Z" },
     { url = "https://files.pythonhosted.org/packages/0a/22/145cc1c00f518ddf06c6fc3b79c9916967d3edb7c8dc208225d64e7e859e/torchcodec-1.0.0-py3-none-win_amd64.whl", hash = "sha256:fe2a6d8b82bb4f84bad97bba0e4c4750abcf073633bdf03a1a40bb9809bf7b27", size = 6392145, upload-time = "2026-12-02T09:48:20.037Z" },
+]
+
+[[package]]
+name = "torchvulkan"
+version = "0.3.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/dd/3e/c89291b27644621afd1c7446c3fc22e15bff6b14cd0bbda2effa91752801/torchvulkan-0.3.3.tar.gz", hash = "sha256:8ffcca635d8227e2e7413b91d8f4fac9fa6db73277aaf1a824a66234b4f93db0", size = 654746, upload-time = "2026-12-18T19:41:25.372Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ed/ba/d981e534fffcd48796d22e9977cf8c1a383557759d0efb84a61060f14b4f/torchvulkan-0.3.3-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:93fd093dd5828e96a9ec144eaa3b95aaec4026ac64bcea94f4638edda243aace", size = 24692103, upload-time = "2026-12-18T19:40:46.942Z" },
+    { url = "https://files.pythonhosted.org/packages/e3/5d/a59eb66509f08ad3e5e562ffea6c10d26ab9df66052caa4d34e8902e3b49/torchvulkan-0.3.3-cp313-cp313-manylinux_2_34_x86_64.whl", hash = "sha256:4cc048fa88d01bc1a9015890633c0f70cba8f403bc1e51cddd8c730fa675c9fa", size = 23107773, upload-time = "2026-12-18T19:40:51.165Z" },
+    { url = "https://files.pythonhosted.org/packages/ff/4a/3086851f4ea4beafa8d8dd703bfe56466d08272685f90560d4b363250636/torchvulkan-0.3.3-cp313-cp313-win_amd64.whl", hash = "sha256:2f84d37245cf396b4b7f2d0b6ebde1cd1b5a5f1b8bf8b32bcc5c7d6c367d9333", size = 21993322, upload-time = "2026-12-18T19:40:55.018Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/11/b4a3785ce380f1909e9be7b4154b9ad15662beb6439731610c51cd18635a/torchvulkan-0.3.3-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:1e1419d69e0b9330c67ed2e66b29c5fe52c78609b880d4d98e3fe75519ddac9b", size = 24692131, upload-time = "2026-12-18T19:40:59.306Z" },
+    { url = "https://files.pythonhosted.org/packages/d6/5f/5cceec856d2245690575c1dfffacf2208dff7b9a0249bfa93891d03f13e1/torchvulkan-0.3.3-cp314-cp314-manylinux_2_34_x86_64.whl", hash = "sha256:001312fe59ba615ab8be24be5b53c8febe6edd7cfaed4f64c2fa5bd8a1c00fe3", size = 23106800, upload-time = "2026-12-18T19:41:04.089Z" },
+    { url = "https://files.pythonhosted.org/packages/77/ae/2b97fe8afdf7c1089f4112f8a2c4e2a56a3d8848b6f45b7f72ca5fe3255a/torchvulkan-0.3.3-cp314-cp314-win_amd64.whl", hash = "sha256:99fec3bfb6d6d5a3df1eb3e9fb264c9297a907ced801b532c60ef424c188bf61", size = 21940317, upload-time = "2026-12-18T19:41:09.316Z" },
 ]
 
 [[package]]
@@ -2226,18 +2047,18 @@ wheels = [
 
 [[package]]
 name = "typer"
-version = "0.30.3"
+version = "0.31.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "annotated-doc", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
+    { name = "annotated-doc", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
     { name = "colorama", marker = "sys_platform == 'win32'" },
-    { name = "pydantic", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "rich", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "shellingham", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
+    { name = "pydantic", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "rich", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "shellingham", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a7/94/0e9517ecedb99adc937b0515ee254aecc60015166a7067d47c65c3da9f51/typer-0.30.3.tar.gz", hash = "sha256:fff2bdd2c6e32764c61227ce9c3a631a94af0d049e8a4f01fef528ab5314b9b4", size = 214852, upload-time = "2026-12-28T18:27:25.384Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/38/03/30a93a44bdb210960b829f15dc72d0d1bfc0622f714836c72cedc5f517ad/typer-0.31.0.tar.gz", hash = "sha256:5ed6a7257c9486c9e0cbb9336550c675588d2c8f10e87283b86ec81f9eb84804", size = 215642, upload-time = "2026-12-29T15:11:33.65Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/db/cf/e122639bfa87cbd387039601dce7a14d1a72ca9cf1f66f9eeacd34dcb5c4/typer-0.30.3-py3-none-any.whl", hash = "sha256:f2d15aae126778b54fdd28ad795618b9c7d62df6b81ced20125ed9c77703e2cd", size = 124822, upload-time = "2026-12-28T18:27:24.2Z" },
+    { url = "https://files.pythonhosted.org/packages/57/1d/11690b4d33d0affe16fc0f5b667bfd252eb92a0f39ec06cad4e3e29242fb/typer-0.31.0-py3-none-any.whl", hash = "sha256:682aa9814dfd4ded6cea33343fcdf0a590bcd8936b7d8b2f3f84a1ce07021a8c", size = 124762, upload-time = "2026-12-29T15:11:32.048Z" },
 ]
 
 [[package]]
@@ -2275,8 +2096,8 @@ name = "uvicorn"
 version = "0.58.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "click", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "h11", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
+    { name = "click", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "h11", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/2c/8f/89bff6f7703a2663a234374ee3ae9ec6b99815cb4cfbec2b9f78f781b749/uvicorn-0.58.0.tar.gz", hash = "sha256:fa388b2da85283ab6fe2d656cff2c5e067c510b10db907ef71b5903deca4c62f", size = 119380, upload-time = "2026-12-16T10:15:27.532Z" }
 wheels = [
@@ -2285,12 +2106,12 @@ wheels = [
 
 [package.optional-dependencies]
 standard = [
-    { name = "httptools", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "python-dotenv", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "pyyaml", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "uvloop", marker = "(platform_python_implementation != 'PyPy' and sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (platform_python_implementation != 'PyPy' and sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (platform_python_implementation != 'PyPy' and sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda')" },
-    { name = "watchfiles", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
-    { name = "websockets", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
+    { name = "httptools", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "python-dotenv", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "pyyaml", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "uvloop", marker = "(platform_python_implementation != 'PyPy' and sys_platform == 'linux') or (platform_python_implementation != 'PyPy' and sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-vulkan')" },
+    { name = "watchfiles", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
+    { name = "websockets", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
 ]
 
 [[package]]
@@ -2321,7 +2142,7 @@ name = "watchfiles"
 version = "1.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "anyio", marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu'" },
+    { name = "anyio", marker = "sys_platform == 'linux' or sys_platform == 'win32' or extra == 'extra-7-namioto-cpu' or extra != 'extra-7-namioto-cuda' or extra == 'extra-7-namioto-vulkan'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/b3/68/e6aa0b77d217b31f8f486ec0cdfe5e00e6e38dc0be657e7d85819b9faf0a/watchfiles-1.3.0.tar.gz", hash = "sha256:99aee4a07847c06820765fd7b1b49ceac4f3f711ccb7d104655a33231de1c207", size = 108119, upload-time = "2026-09-21T09:08:55.664Z" }
 wheels = [

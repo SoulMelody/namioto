@@ -19,6 +19,7 @@ written only after every wav is there, so a killed run never looks like a finish
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -102,9 +103,10 @@ PARAMETERS: tuple[Field, ...] = (
         "choice",
         "auto",
         "Device",
-        "Run the separator on the CPU, or on a CUDA GPU when one is available; Auto takes the GPU when it can",
-        choices=("auto", "cpu", "cuda"),
-        labels=("Auto", "CPU", "CUDA"),
+        "Run the separator on the CPU, CUDA, Vulkan (torchvulkan) or Apple Silicon MLX; "
+        "Auto picks the available GPU backend",
+        choices=("auto", "cpu", "cuda", "vulkan", "mlx"),
+        labels=("Auto", "CPU", "CUDA", "Vulkan", "MLX"),
     ),
 )
 
@@ -493,6 +495,99 @@ def is_memory_error(report: str) -> bool:
     return any(token.lower() in lowered for token in _MEMORY_TOKENS)
 
 
+def resolve_split_device(choice: str) -> str:
+    """A concrete `MSSeparator` device (`cpu`, `cuda`, `vulkan` or `mlx`) for a parameter choice.
+
+    `MSSeparator`'s own `auto` never probes torchvulkan, so `auto` is resolved here: CUDA first when
+    its torch build is present, then torchvulkan, then Apple Silicon MLX, then CPU. An explicit choice
+    whose backend is unavailable falls back to CPU rather than failing mid-run.
+    """
+    from namioto.analysis import devices
+
+    if choice == "auto":
+        if devices.available("cuda"):
+            return "cuda"
+        if devices.available("vulkan"):
+            return "vulkan"
+        return "mlx" if mlx_separation_available() else "cpu"
+    if choice == "cuda":
+        import torch
+
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    if choice == "vulkan":
+        return "vulkan" if devices.torch_target("vulkan") == "vulkan" else "cpu"
+    if choice == "mlx":
+        return "mlx" if mlx_separation_available() else "cpu"
+    return "cpu"
+
+
+def mlx_separation_available() -> bool:
+    """Whether `pymss` can run its `mlx` (`mlx_full`) separator backend on this machine."""
+    import sys
+
+    if sys.platform != "darwin":
+        return False
+    try:
+        import mlx.core  # noqa: F401
+        import torch
+    except Exception:
+        return False
+    try:
+        return bool(torch.backends.mps.is_available())
+    except Exception:
+        return False
+
+
+def _register_vulkan_device() -> bool:
+    """Teach pymss's private-accelerator profile table about `vulkan` before `MSSeparator` loads.
+
+    pymss discovers private devices through `pymss_core.device` (the mechanism it already uses for
+    NPU, MLU and TPU): a `DeviceProfile` with `plugin="torchvulkan"` makes its `_select_private_device`
+    import torchvulkan (registering `torch.vulkan`) and select `vulkan:0`. The conservative flags keep
+    pymss on the code paths we verified on torchvulkan: `complex_fft=False` uses real `rfft`/`irfft`
+    instead of complex STFT/ISTFT, windows are built on CPU (`window_on_device=False`), and AMP stays
+    off for fp32 accuracy. Must run before `import pymss` builds `pymss.separator.SUPPORTED_DEVICES`.
+    """
+    try:
+        import pymss_core.device as core_device
+    except ImportError:
+        return False
+
+    vendor = "vulkan"
+    if vendor not in core_device._PROFILES:
+        core_device._PROFILES[vendor] = core_device.DeviceProfile(
+            vendor,
+            vendor,
+            plugin="torchvulkan",
+            complex_fft=False,
+            amp=False,
+            channels_last=False,
+            window_on_device=False,
+            fft_result_check=False,
+            multi_device=False,
+        )
+    if vendor not in core_device.DEVICE_ALIASES:
+        core_device.DEVICE_ALIASES = (*core_device.DEVICE_ALIASES, vendor)
+    core_device.ALIAS_TO_VENDOR.setdefault(vendor, vendor)
+    core_device._DEVICE_TYPE_VENDOR.setdefault(vendor, vendor)
+    core_device.clear_device_cache()
+    return True
+
+
+def _allow_vulkan_in_separator_module() -> None:
+    """Add `vulkan` to pymss's runtime private-vendor allow-list (idempotent, for late imports)."""
+    try:
+        import pymss.separator as separator_module
+    except Exception:
+        return
+    if "vulkan" not in separator_module._VENDOR_ALIASES:
+        separator_module._VENDOR_ALIASES = frozenset(set(separator_module._VENDOR_ALIASES) | {"vulkan"})
+    # SUPPORTED_DEVICES is captured from backends at import time; keep it in step as well
+    if "vulkan" not in separator_module.SUPPORTED_DEVICES:
+        with contextlib.suppress(AttributeError):
+            separator_module.SUPPORTED_DEVICES = tuple(separator_module.SUPPORTED_DEVICES) + ("vulkan",)
+
+
 def _split(
     audio: str,
     model: str,
@@ -506,6 +601,9 @@ def _split(
     `notice` is called once the weights are on disk, because the download itself reports nothing:
     the caller turns that into the message its own audience reads.
     """
+    device = resolve_split_device(device)
+    if device == "vulkan":
+        _register_vulkan_device()
     for name in THREAD_VARIABLES:
         os.environ.setdefault(name, "1")
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
@@ -516,6 +614,8 @@ def _split(
     try:
         import pymss
 
+        if device == "vulkan":
+            _allow_vulkan_in_separator_module()
         pymss.download_model(model, model_dir=str(models_root()))
         notice()
         separator = pymss.MSSeparator.from_model_name(
@@ -536,6 +636,13 @@ def _split(
             results = separator.separate(mix, pbar=False)
         finally:
             separator.close()
+        if device == "vulkan":
+            try:
+                import torchvulkan
+
+                torchvulkan.empty_cache()
+            except Exception:
+                pass
     finally:
         if device == "cpu":
             if previous_visible is None:
@@ -591,9 +698,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--model", help="separator from pymss's supported catalog; $NAMIOTO_SEPARATION_MODEL wins")
     parser.add_argument(
         "--device",
-        choices=("auto", "cpu", "cuda"),
+        choices=("auto", "cpu", "cuda", "vulkan", "mlx"),
         default="auto",
-        help="run on the CPU, or on a CUDA GPU when one is available",
+        help="run on the CPU, a CUDA GPU, a Vulkan GPU (torchvulkan), or Apple Silicon MLX",
     )
     parser.add_argument("--out", type=pathlib.Path, help="directory to write the stems into")
     return parser.parse_args(argv)

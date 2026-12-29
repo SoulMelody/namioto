@@ -165,12 +165,10 @@ def _whole(directory: pathlib.Path) -> pathlib.Path:
 
 
 def _torch_device(device: str):
-    """The torch device a run's resolved key names; anything but CUDA stays on the CPU."""
+    """The torch device a run's resolved key names: cpu, cuda, vulkan or mps (unavailable GPUs use cpu)."""
     import torch
 
-    if device == "cuda" and torch.cuda.is_available():
-        return torch.device("cuda")
-    return torch.device("cpu")
+    return torch.device(devices.torch_target(device))
 
 
 def load(directory: str | pathlib.Path, device: str = "cpu"):

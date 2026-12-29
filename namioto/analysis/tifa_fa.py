@@ -213,7 +213,9 @@ def load(directory: str | pathlib.Path, device: str = "cpu") -> dict:
     backend.load_state_dict(state_dict, strict=True)
     backend.eval()
 
-    torch_device = "cuda" if str(device).startswith(("cuda", "gpu")) and torch.cuda.is_available() else "cpu"
+    from namioto.analysis import devices
+
+    torch_device = devices.torch_target(str(device))
     backend.to(torch_device)
     return {
         "torch": torch,

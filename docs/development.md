@@ -11,9 +11,10 @@ uv sync --extra cpu
 uv run namioto
 ```
 
-Choose `--extra cuda` for GPU ONNX Runtime instead, or add `--extra separation` for pymss source
-separation; WebGPU needs no extra extra because `--extra cpu` already includes `onnxruntime-ep-webgpu`
-(it still requires a working Vulkan driver). See [devices](cli.md#devices-and-models).
+Choose `--extra cuda` for CUDA ONNX Runtime or `--extra vulkan` for Vulkan inference instead (the
+`vulkan` extra carries `onnxruntime-ep-webgpu` for the WebGPU plugin plus `torchvulkan` for PyTorch's
+`vulkan` device, and still needs a working Vulkan driver on a GPU with the required features), or
+add `--extra separation` for pymss source separation. See [devices](cli.md#devices-and-models).
 Audio output goes through `sounddevice`, which needs the system PortAudio its Linux wheel does not
 carry - `libportaudio2` on Debian, `portaudio` on Arch. Everything else is a prebuilt wheel, MIDI
 ports included, so no compiler, meson or pybind11 is involved at any point.
@@ -75,7 +76,7 @@ Alignment picks its backend from the **Language** parameter (`namioto/analysis/a
   are accepted only at 0.08–4.0 s width when they intersect the word's rough anchor interval (±2 s),
   otherwise the width-capped rough span (≤2.5 s) is kept and output starts are kept non-decreasing. If `torch` or a valid
   TiFA checkpoint cannot be prepared, that run falls back to the OmniaSR CTC result. TiFA requires a
-  `torch` install (already present with the `cpu` / `cuda` extras or a separation environment).
+  `torch` install (already present with the `cpu` / `cuda` / `vulkan` extras or a separation environment).
 - **All other languages** use **OmniaSR CTC 300M** (`SajayR/omniasr-ctc-300m-forced-aligner`, Apache-2.0,
   Meta Omnilingual ASR weights): a single 1.3 GB fp32 ONNX graph `onnx/model.onnx` run with `onnxruntime`
   and a pure NumPy CTC Viterbi trellis. `namioto.analysis.omniasr_aligner` fetches the pinned revision

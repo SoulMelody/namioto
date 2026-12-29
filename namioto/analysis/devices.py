@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Where a model runs: one registry of the devices the program can offer.
 
-A device names the ONNX Runtime providers that put a model on it, the runtime a person would have to
+A device names the ONNX Runtime providers that put a model on it (plus `torch`, the PyTorch device
+torch models use when the two differ, as for torchvulkan), the runtime a person would have to
 install and what to do when that runtime is missing. The settings spec reads the keys and labels,
 `model_store` its provider lists, the settings window asks `available` / `missing` whether the
 runtime is there, `validate` says whether a run can open a model at all, and a run's CPU/GPU choice
@@ -40,6 +41,7 @@ class Device:
     runtime: str = ""  # the runtime a person would install, named for one
     hint: str = ""  # what to do when that runtime is missing
     plugin: str = ""  # the module a plugin execution provider comes from, empty for a built-in one
+    torch: str = "cpu"  # the PyTorch device a run on this device uses (cpu, cuda or vulkan)
 
 
 DEVICES: tuple[Device, ...] = (
@@ -51,18 +53,35 @@ DEVICES: tuple[Device, ...] = (
         ("CUDAExecutionProvider", "CPUExecutionProvider"),
         runtime="NVIDIA CUDA",
         hint="install an onnxruntime build with the CUDA provider",
+        torch="cuda",
     ),
+    # one Vulkan entry drives both backends: ONNX models run on the WebGPU plugin EP (itself on
+    # Vulkan), PyTorch models on torchvulkan's native `vulkan` device
     Device(
-        "webgpu",
-        "WebGPU (Vulkan)",
+        "vulkan",
+        "Vulkan",
         "gpu",
         ("WebGpuExecutionProvider", "CPUExecutionProvider"),
         runtime="Vulkan",
-        hint="comes with namioto[cpu] and needs a working Vulkan driver",
+        hint="comes with namioto[vulkan] and needs a working Vulkan driver on a GPU with the required features",
         plugin="onnxruntime_ep_webgpu",
+        torch="vulkan",
+    ),
+    # Apple Silicon's MLX stack: ONNX models on the MLX plugin EP, PyTorch models on MPS
+    Device(
+        "mlx",
+        "MLX",
+        "gpu",
+        ("MLXExecutionProvider", "CPUExecutionProvider"),
+        runtime="MLX",
+        hint="comes with namioto[cpu] on Apple Silicon and needs macOS 14 or later",
+        plugin="onnxruntime_ep_mlx",
+        torch="mps",
     ),
 )
 KEYS = tuple(device.key for device in DEVICES)
+# `webgpu` was its own GPU key before it merged into `vulkan`; old settings and callers still name it
+_ALIASES = {"webgpu": "vulkan"}
 LABELS = tuple(device.label for device in DEVICES)
 GPU_KEYS = tuple(device.key for device in DEVICES if device.kind == "gpu")
 GPU_LABELS = tuple(device.label for device in DEVICES if device.kind == "gpu")
@@ -70,6 +89,7 @@ PROVIDERS = {device.key: device.providers for device in DEVICES}
 
 
 def get(key: str) -> Device:
+    key = _ALIASES.get(key, key)
     for device in DEVICES:
         if device.key == key:
             return device
@@ -194,17 +214,29 @@ def _register(ort) -> None:
             continue
         try:
             plugin = importlib.import_module(device.plugin)
-            library = plugin.get_library_path()
-        except (ImportError, RuntimeError):
+            # WebGPU names the helper `get_library_path()`; MLX names it `library_path()`
+            path_fn = getattr(plugin, "get_library_path", None) or plugin.library_path
+            library = path_fn()
+        except (ImportError, AttributeError, RuntimeError, FileNotFoundError):
             continue
-        ort.register_execution_provider_library(device.key, library)
+        # stable library names for the plugins, independent of the UI-facing device key
+        if device.plugin == "onnxruntime_ep_webgpu":
+            library_key = "webgpu"
+        elif device.plugin == "onnxruntime_ep_mlx":
+            library_key = "mlx"
+        else:
+            library_key = device.key
+        ort.register_execution_provider_library(library_key, library)
         _REGISTERED.add(device.key)
 
 
 # what the interface says when a run cannot open a model; kept as the English a catalog can key on,
 # since the interface is the side that translates it
-MISSING_RUNTIME = "ONNX Runtime is not installed; install namioto[cpu] or namioto[cuda] and restart"
-MIXED_RUNTIME = "two onnxruntime builds are installed; remove all but one and reinstall namioto[cpu] or namioto[cuda]"
+MISSING_RUNTIME = "ONNX Runtime is not installed; install namioto[cpu], namioto[cuda] or namioto[vulkan] and restart"
+MIXED_RUNTIME = (
+    "two onnxruntime builds are installed; remove all but one and reinstall "
+    "namioto[cpu], namioto[cuda] or namioto[vulkan]"
+)
 
 
 def validate() -> str | None:
@@ -230,15 +262,75 @@ def _owners() -> tuple[str, ...]:
     return tuple(packages_distributions().get("onnxruntime", ()))
 
 
+def mps_available() -> bool:
+    """Whether PyTorch's Metal (MPS) backend is built and a Metal device answers."""
+    try:
+        import torch
+    except ImportError:
+        return False
+    try:
+        return bool(torch.backends.mps.is_available())
+    except Exception:
+        return False
+
+
 def missing(key: str) -> tuple[str, ...]:
-    """The providers a device needs that this ONNX Runtime does not have."""
+    """The providers and torch runtime a device needs that this machine does not have."""
     found = installed()
-    return tuple(name for name in get(key).providers if name not in found)
+    gaps = [name for name in get(key).providers if name not in found]
+    torch_kind = get(key).torch
+    if torch_kind == "vulkan" and not vulkan_available():
+        gaps.append("torchvulkan")
+    elif torch_kind == "mps" and not mps_available():
+        gaps.append("mps")
+    return tuple(gaps)
 
 
 def available(key: str) -> bool:
-    """Whether a device can be used at all: its own provider decides, not the CPU fallback."""
-    return get(key).providers[0] in installed()
+    """Whether a device can be used at all: its backends decide, not a CPU fallback."""
+    device = get(key)
+    if get(key).providers[0] not in installed():
+        return False
+    if device.torch == "vulkan":
+        return vulkan_available()
+    if device.torch == "mps":
+        return mps_available()
+    return True
+
+
+def vulkan_available() -> bool:
+    """Whether `torchvulkan` is installed and a GPU with its required Vulkan features answers."""
+    try:
+        import torchvulkan
+    except Exception:  # missing package, or a native loader failure on an unsupported machine
+        return False
+    try:
+        return bool(torchvulkan.is_available())
+    except Exception:
+        return False
+
+
+def torch_target(key: str) -> str:
+    """The PyTorch device string (`cpu`, `cuda`, `vulkan` or `mps`) for a device key.
+
+    Importing `torchvulkan` is what registers PyTorch's `vulkan` device, so it happens here before
+    any caller calls `.to("vulkan")`; an unavailable GPU always falls back to `"cpu"`.
+    """
+    key = _ALIASES.get(key, key)
+    backend = get(key).torch if key in KEYS else (key if key in ("cpu", "cuda", "vulkan", "mps") else "cpu")
+    if backend == "cuda":
+        import torch
+
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    if backend == "mps":
+        return "mps" if mps_available() else "cpu"
+    if backend == "vulkan":
+        if not vulkan_available():
+            return "cpu"
+        import torchvulkan  # noqa: F401  (importing registers torch's `vulkan` device backend)
+
+        return "vulkan"
+    return "cpu"
 
 
 def first_available_gpu() -> str:
@@ -253,7 +345,7 @@ def configured_gpu() -> str:
     """The GPU device a GPU run stands for: the one settings name, or the first available for auto."""
     from namioto import settings as store
 
-    key = store.load().devices.gpu
+    key = _ALIASES.get(store.load().devices.gpu, store.load().devices.gpu)
     return key if key in GPU_KEYS else first_available_gpu()
 
 

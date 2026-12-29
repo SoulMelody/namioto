@@ -360,6 +360,98 @@ def test_memory_failure_appends_page_file_guidance(monkeypatch, audio) -> None:
     assert not separation.is_memory_error("ValueError: unknown separation model")
 
 
+def test_vulkan_device_is_offered_in_parameters_and_cli() -> None:
+    spec = next(f for f in separation.PARAMETERS if f.name == "device")
+    assert "vulkan" in spec.choices and spec.labels[spec.choices.index("vulkan")] == "Vulkan"
+    assert separation.parse_args(["song.wav", "--device", "vulkan"]).device == "vulkan"
+
+
+def test_resolve_split_device_picks_and_falls_back_sensibly(monkeypatch) -> None:
+    from namioto.analysis import devices
+
+    monkeypatch.setattr(devices, "available", lambda key: key == "vulkan")
+    monkeypatch.setattr(devices, "torch_target", lambda key: "vulkan" if key == "vulkan" else "cpu")
+    assert separation.resolve_split_device("auto") == "vulkan"
+    assert separation.resolve_split_device("vulkan") == "vulkan"
+
+    monkeypatch.setattr(devices, "available", lambda key: key in ("cuda", "vulkan"))
+    assert separation.resolve_split_device("auto") == "cuda"  # CUDA wins when both are up
+
+    monkeypatch.setattr(devices, "available", lambda key: False)
+    monkeypatch.setattr(devices, "torch_target", lambda key: "cpu")
+    assert separation.resolve_split_device("auto") == "cpu"
+    assert separation.resolve_split_device("vulkan") == "cpu"
+    assert separation.resolve_split_device("cpu") == "cpu"
+
+
+def test_vulkan_split_registers_the_pymss_profile_and_passes_device_to_mss_separator(monkeypatch, audio) -> None:
+    """Without importing real torch/pymss: a fake core-device table and fake pymss module verify wiring."""
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class FakeProfile:
+        vendor: str
+        device_type: str
+        plugin: str | None = None
+        complex_fft: bool = True
+        amp: bool = True
+        channels_last: bool = True
+        window_on_device: bool = True
+        fft_result_check: bool = True
+        multi_device: bool = True
+
+    cleared = []
+    fake_core = types.ModuleType("pymss_core.device")
+    fake_core.DeviceProfile = FakeProfile
+    fake_core._PROFILES = {"cpu": FakeProfile("cpu", "cpu")}
+    fake_core.DEVICE_ALIASES = ("cpu",)
+    fake_core.ALIAS_TO_VENDOR = {"cpu": "cpu"}
+    fake_core._DEVICE_TYPE_VENDOR = {"cpu": "cpu"}
+    fake_core.clear_device_cache = lambda: cleared.append(True)
+    import pymss_core
+
+    monkeypatch.setitem(sys.modules, "pymss_core.device", fake_core)
+    monkeypatch.setattr(pymss_core, "device", fake_core, raising=False)
+
+    seen = fake_pymss(monkeypatch)
+    fake_pymss_sep = types.ModuleType("pymss.separator")
+    fake_pymss_sep._VENDOR_ALIASES = frozenset()
+    fake_pymss_sep.SUPPORTED_DEVICES = ("auto", "cpu")
+    monkeypatch.setitem(sys.modules, "pymss.separator", fake_pymss_sep)
+
+    from namioto.analysis import devices
+
+    monkeypatch.setattr(devices, "torch_target", lambda key: "vulkan")
+
+    rate, stems = separation._split(str(audio), separation.MODELS[0], "vulkan", lambda: None, lambda *a: None)
+    assert rate == 44100 and stems
+    assert seen["kwargs"]["device"] == "vulkan"
+    assert fake_core._PROFILES["vulkan"].plugin == "torchvulkan"
+    assert fake_core._PROFILES["vulkan"].complex_fft is False and fake_core._PROFILES["vulkan"].amp is False
+    assert "vulkan" in fake_core.DEVICE_ALIASES
+    assert "vulkan" in fake_pymss_sep._VENDOR_ALIASES and "vulkan" in fake_pymss_sep.SUPPORTED_DEVICES
+    # idempotent on a second call
+    assert separation._register_vulkan_device() is True and len(cleared) >= 2
+
+
+def test_mlx_separation_choice_and_auto_preference(monkeypatch) -> None:
+    from namioto.analysis import devices
+
+    spec = next(f for f in separation.PARAMETERS if f.name == "device")
+    assert "mlx" in spec.choices and separation.parse_args(["song.wav", "--device", "mlx"]).device == "mlx"
+    assert separation.resolve_split_device("mlx") == "cpu"  # unavailable off Apple Silicon -> cpu
+
+    monkeypatch.setattr(separation.sys, "platform", "darwin")
+    monkeypatch.setattr(separation, "mlx_separation_available", lambda: True)
+    monkeypatch.setattr(devices, "available", lambda key: False)
+    assert separation.resolve_split_device("auto") == "mlx"
+    assert separation.resolve_split_device("mlx") == "mlx"
+    # pymss's native `mlx` device string is passed straight through to MSSeparator
+    seen = fake_pymss(monkeypatch)
+    separation._split("song.wav", separation.MODELS[0], "mlx", lambda: None, lambda *a: None)
+    assert seen["kwargs"]["device"] == "mlx"
+
+
 def test_cpu_split_hides_cuda_during_run_and_restores_env(monkeypatch, audio) -> None:
     import os
 
