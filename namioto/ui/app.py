@@ -58,6 +58,7 @@ from namioto.ui import language as live_language
 from namioto.ui import theme
 from namioto.ui.bpm_dialog import BpmComparisonDialog
 from namioto.ui.channel_panel import ChannelPanel
+from namioto.ui.chord_track import ChordTrack, HarmonyDialog
 from namioto.ui.controls import ControlArea, EditBar, MixBar, TransportBar
 from namioto.ui.ipc_commands import WindowBridge
 from namioto.ui.ipc_server import IpcServer
@@ -293,6 +294,9 @@ class MainWindow(
         self.ruler.transcribe_requested.connect(lambda: self._open_transcription(selection_only=True))
         self.keyboard = PianoKeyboard(self.view)
         self.marker_track = MarkerTrack(self.view)
+        self.chord_track = ChordTrack(self.view)
+        self.chord_track.analyse_requested.connect(self._open_harmony)
+        self.chord_track.hide()
         self.velocity_editor = VelocityEditor(self.view)
         self.velocity_editor.hide()
         self._show_velocity_editor = True
@@ -323,11 +327,12 @@ class MainWindow(
         # the bookmarks lane sits between the ruler and the roll: it reads the roll's markers and
         # scroll position, so it is a strip over the same viewport rather than a widget of its own
         layout.addWidget(self.marker_track, 1, 1)
-        layout.addWidget(self.keyboard, 2, 0)
-        layout.addWidget(self.view, 2, 1)
-        layout.addWidget(self.velocity_editor, 3, 0, 1, 2)
+        layout.addWidget(self.chord_track, 2, 0, 1, 2)
+        layout.addWidget(self.keyboard, 3, 0)
+        layout.addWidget(self.view, 3, 1)
+        layout.addWidget(self.velocity_editor, 4, 0, 1, 2)
         layout.setColumnStretch(1, 1)
-        layout.setRowStretch(2, 1)
+        layout.setRowStretch(3, 1)
         panel = QWidget()
         panel.setLayout(layout)
 
@@ -417,6 +422,7 @@ class MainWindow(
         self.view.notes_changed.connect(self._update_status)
         self.view.tempo_changed.connect(self._sync_bpm_widget)
         self.view.notes_changed.connect(self._mark_dirty)
+        self.view.harmony_changed.connect(self._mark_dirty)
         self.view.channels_changed.connect(self._on_channels_changed)
         self.view.active_channel_changed.connect(self._on_active_channel_changed)
         self.transport.channels.toggled.connect(self.channel_panel.setVisible)
@@ -1205,7 +1211,20 @@ class MainWindow(
             action.triggered.connect(lambda *_args: slot())
         return self._register(name, action, label)
 
+    def _show_harmony_if_present(self) -> None:
+        if self.view.harmony.chords or self.view.harmony.key:
+            self._actions["chord-track"].setChecked(True)
+
+    def _open_harmony(self) -> None:
+        dialog = HarmonyDialog(self.view, self._selected_time_range(), self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self._actions["chord-track"].setChecked(True)
+        dialog.deleteLater()
+
     def _delete_selection(self) -> None:
+        if self.chord_track.hasFocus():
+            self.chord_track.delete_selected()
+            return
         editor = self.velocity_editor
         if not editor.is_velocity and editor.isAncestorOf(self.focusWidget()):
             editor.delete_picked()
@@ -1266,6 +1285,11 @@ class MainWindow(
             "velocity-editor", "Velocity and Controllers", self._toggle_velocity_editor, checkable=True
         )
         view_menu.addAction(dynamics)
+        chords = self._register("chord-track", QAction(self.tr("Chord Track"), self), "Chord Track")
+        chords.setCheckable(True)
+        chords.toggled.connect(self.chord_track.setVisible)
+        view_menu.addAction(chords)
+        self.view.harmony_changed.connect(self._show_harmony_if_present)
         self.edit.interaction_changed.connect(self._sync_velocity_editor)
         self.velocity_editor.close_requested.connect(dynamics.trigger)
 
@@ -1284,6 +1308,7 @@ class MainWindow(
         tempo_menu = self._add_menu(tools_menu, "Tempo")
         tempo_menu.addAction(self._command("tempo-compare", "Compare Tempo Estimates…", self._compare_tempo))
         tempo_menu.addAction(self._register("tempo", tempo_action(self), "Tempo analysis…"))
+        tools_menu.addAction(self._command("analyse-harmony", "Analyse Chords and Key…", self._open_harmony))
         tools_menu.addAction(self._command("transcribe", "Transcription…", self._open_transcription))
         tools_menu.addAction(
             self._command("transcribe-selection", "Transcribe Selection…", lambda: self._open_transcription(True))

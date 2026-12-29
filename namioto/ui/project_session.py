@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox
 from namioto import i18n, midi, params, project
 from namioto.channels import Channel
 from namioto.document import seconds_note_row
+from namioto.harmony import Harmony
 from namioto.meter_map import MeterMap
 from namioto.tempo_map import TempoMap
 from namioto.ui.midi_session import _midi_filter, _project_filter
@@ -68,6 +69,7 @@ class ProjectSessionMixin:
             self.view.set_meter_map(MeterMap.single())
             self.view.midi_events, self.view.midi_tracks, self.view.midi_ppq = (), (), 0
             self.view.set_markers(())
+            self.view.set_harmony(Harmony())
             self.view.set_spectrum(None)
             self.view.undo_stack.clear()
             self._apply_project_settings()
@@ -165,6 +167,7 @@ class ProjectSessionMixin:
             self.view.set_meter_map(MeterMap.single())
             self.view.midi_events, self.view.midi_tracks, self.view.midi_ppq = (), (), 0
             self.view.set_markers(())
+            self.view.set_harmony(Harmony())
             self.view.set_channels((Channel(channel=0),))
             self.view.clear_notes()
             self._apply_project_settings()
@@ -196,6 +199,7 @@ class ProjectSessionMixin:
             self.view.set_tempo(opened.tempo_map or TempoMap.single(opened.settings.tempo.bpm), keep_notes=False)
             self.view.set_meter_map(opened.meter_map)
             self.view.set_markers(opened.markers)
+            self.view.set_harmony(opened.harmony)
             missing = self._open_audio(project.resolve_audio(self.project_path, opened.audio))
             self.view.set_channels(opened.channels)
             self.view.midi_events = opened.midi_events
@@ -268,6 +272,7 @@ class ProjectSessionMixin:
             tempo_map=self.view.tempo,
             meter_map=self.view.meter_map,
             markers=self.view.markers,
+            harmony=self.view.harmony,
             midi_events=self.view.midi_events,
             midi_tracks=self.view.midi_tracks,
             ppq=self.view.midi_ppq,

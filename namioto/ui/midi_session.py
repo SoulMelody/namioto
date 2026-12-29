@@ -12,6 +12,7 @@ from namioto import i18n, midi, project
 from namioto.channels import Channel, free_channel
 from namioto.channels import set_field as channel_set_field
 from namioto.document import note_to_row, seconds_note_row
+from namioto.harmony import Harmony, initial_key
 from namioto.ui.midi_dialog import MidiImportDialog
 
 if TYPE_CHECKING:
@@ -107,6 +108,7 @@ class MidiSessionMixin:
                         self.transport.bpm.blockSignals(previous_block)
                     self.view.set_meter_map(imported.meter_map)
                     self.view.set_markers(imported.markers)
+                    self.view.set_harmony(Harmony(key=initial_key(imported.tracks)))
                     self.view.midi_events = imported.events
                     self.view.midi_tracks = imported.tracks
                     self.view.midi_ppq = imported.ppq
@@ -218,6 +220,7 @@ class MidiSessionMixin:
             "events": self.view.midi_events,
             "tracks": self.view.midi_tracks,
             "markers": tuple(self.view.markers),
+            "project_key": self.view.harmony.key,
             "ppq": self.view.midi_ppq or midi.PPQ,
         }
 

@@ -55,6 +55,7 @@ from namioto.document import (
     note_from_row,
     note_to_row,
 )
+from namioto.harmony import Harmony
 from namioto.i18n import tr
 from namioto.interaction import Interaction, Tool
 from namioto.markers import Marker, MarkerList
@@ -146,6 +147,7 @@ class _RollState:
     tempo: TempoMap = TempoMap()
     meter: MeterMap = MeterMap.single()
     markers: tuple[Marker, ...] = ()
+    harmony: Harmony = Harmony()
     midi_events: tuple = ()
     midi_tracks: tuple = ()
     midi_ppq: int = 0
@@ -158,6 +160,7 @@ def _state_data(state: _RollState) -> tuple:
         state.tempo,
         state.meter,
         state.markers,
+        state.harmony,
         state.midi_events,
         state.midi_tracks,
         state.midi_ppq,
@@ -380,6 +383,8 @@ class PianoRollView(QGraphicsView):
     seek_requested = Signal(float)
     playhead_column_changed = Signal(int)
     midi_events_changed = Signal()
+    harmony_changed = Signal()
+    spectrum_changed = Signal()
 
     GRAB_PX = 7
     MIN_ZOOM_X, MAX_ZOOM_X = 3.0, 900.0
@@ -404,6 +409,7 @@ class PianoRollView(QGraphicsView):
         # The bar lengths, beside the beat lengths and owned the same way: `set_tempo` moves beats in
         # time, `set_meter_map` only decides where the bar lines and their numbers fall.
         self._meter = MeterMap.single()
+        self.harmony = Harmony()
         self._markers: tuple[Marker, ...] = ()  # bookmarks, drawn on their own lane; edits come later
         # Undo snapshots carry notes, tempo, meter, markers and automation together.
         self._midi_events: tuple[MidiEvent, ...] = ()
@@ -460,7 +466,10 @@ class PianoRollView(QGraphicsView):
             for note in self.notes():
                 note.set_range(note.start * ratio, note.pitch)
                 note.set_duration(note.duration * ratio)
-        self._tempo = self._tempo.rescaled(tempo)
+        rescaled = self._tempo.rescaled(tempo)
+        if ratio != 1.0:
+            self.set_harmony(self.harmony.regrid(self._tempo, rescaled))
+        self._tempo = rescaled
         self._update_scene()
         self.refresh()
 
@@ -483,6 +492,7 @@ class PianoRollView(QGraphicsView):
         if tempo == self._tempo:
             return
         if keep_notes:
+            self.set_harmony(self.harmony.regrid(self._tempo, tempo))
             for note in self.notes():
                 start = self._tempo.seconds_at(note.start)
                 end = self._tempo.seconds_at(note.end)
@@ -525,6 +535,20 @@ class PianoRollView(QGraphicsView):
     def markers(self) -> tuple[Marker, ...]:
         return self._markers
 
+    def set_harmony(self, harmony: Harmony) -> None:
+        """Restore harmony from a document or snapshot without adding a history entry."""
+        if harmony != self.harmony:
+            self.harmony = harmony
+            self.harmony_changed.emit()
+
+    def edit_harmony(self, harmony: Harmony, text: str) -> bool:
+        if harmony == self.harmony or self.gesture_active:
+            return False
+        with self.transaction(text):
+            self.set_harmony(harmony)
+            self._update_scene()
+        return True
+
     def set_markers(self, markers=()) -> None:
         """Adopt the project's bookmarks for the lane the roll draws above the keyboard.
 
@@ -558,6 +582,8 @@ class PianoRollView(QGraphicsView):
     def content_beats(self) -> float:
         """Keep late automation reachable, even when it trails the last note."""
         end = max(float(LENGTH_BEATS), self.to_beats(self._midi_end))
+        if self.harmony.chords:
+            end = max(end, self.harmony.chords[-1].end)
         if self.spectrum is not None:
             end = max(end, self._tempo.beats_at(self.spectrum.spectrum.duration))
         for note in self.notes():
@@ -676,6 +702,7 @@ class PianoRollView(QGraphicsView):
             tempo=self._tempo,
             meter=self._meter,
             markers=tuple(self._markers),
+            harmony=self.harmony,
             midi_events=tuple(self.midi_events),
             midi_tracks=tuple(self.midi_tracks),
             midi_ppq=self.midi_ppq,
@@ -765,6 +792,7 @@ class PianoRollView(QGraphicsView):
             self.set_tempo(state.tempo, keep_notes=False)
             self.set_meter_map(state.meter)
             self.set_markers(state.markers)
+            self.set_harmony(state.harmony)
             self.midi_events = state.midi_events
             self.midi_tracks = state.midi_tracks
             self.midi_ppq = state.midi_ppq
@@ -1144,6 +1172,7 @@ class PianoRollView(QGraphicsView):
         strength: float = 0.0,
     ) -> None:
         self.spectrum = SpectrumImage(spectrum, harmonic, strength) if spectrum is not None else None
+        self.spectrum_changed.emit()
         self._update_scene()
         self.refresh()
 

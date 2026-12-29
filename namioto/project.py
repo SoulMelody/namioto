@@ -28,6 +28,7 @@ from typing import Any, NamedTuple
 from namioto import params
 from namioto.analysis.choices import CHANNEL_MODES
 from namioto.channels import CHANNEL_COUNT, Channel, valid_color
+from namioto.harmony import Harmony, initial_key
 from namioto.markers import Marker, MarkerList
 from namioto.meter_map import MeterMap
 from namioto.params import Field, Section
@@ -372,6 +373,7 @@ class Project:
     midi_events: tuple[MidiEvent, ...] = ()
     midi_tracks: tuple[MidiTrackInfo, ...] = ()
     ppq: int = 0  # source ticks per quarter note; 0 writes the default division
+    harmony: Harmony = Harmony()
 
     def __post_init__(self) -> None:
         """Keep the one-tempo field and the map's first point saying the same thing.
@@ -424,6 +426,11 @@ def to_dict(project: Project) -> dict:
         # reader never has to guess which side of the default a missing key meant
         "meter_map": project.meter_map.to_dict(),
         "markers": [{"beat": marker.beat, "name": marker.name} for marker in project.markers],
+        **(
+            {"harmony": project.harmony.to_dict()}
+            if project.harmony != Harmony() or initial_key(project.midi_tracks)
+            else {}
+        ),
         "audio": project.audio,
         "channels": [_channel_dict(channel) for channel in project.channels],
         "notes": [
@@ -750,6 +757,7 @@ def from_dict(data: Any) -> Project:
             raw_bpm = settings.tempo.bpm
         tempo_map = TempoMap.single(min(max(float(raw_bpm), spec.low), spec.high))
     settings.tempo.bpm = tempo_map.bpm
+    tracks = _midi_tracks(data.get("midi_tracks"))
     return Project(
         settings=settings,
         audio=_audio(data.get("audio")),
@@ -759,8 +767,9 @@ def from_dict(data: Any) -> Project:
         tempo_map=tempo_map,
         meter_map=_meter_map(data.get("meter_map")),
         markers=_markers(data.get("markers")),
+        harmony=Harmony.from_dict(data["harmony"]) if "harmony" in data else Harmony(key=initial_key(tracks)),
         midi_events=_midi_events(data.get("midi_events")),
-        midi_tracks=_midi_tracks(data.get("midi_tracks")),
+        midi_tracks=tracks,
         ppq=_ppq(data.get("ppq")),
     )
 

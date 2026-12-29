@@ -43,6 +43,7 @@ from charset_normalizer import from_bytes
 
 from namioto import params, project
 from namioto.channels import CHANNEL_COUNT, Channel
+from namioto.harmony import initial_key
 from namioto.markers import Marker, MarkerList
 from namioto.meter_map import MeterMap, MeterPoint
 from namioto.tempo_map import TempoMap, TempoPoint
@@ -449,6 +450,7 @@ def write(
     events=(),
     tracks=(),
     markers=(),
+    project_key: str | None = None,
     ppq: int | None = None,
 ) -> Path:
     """Write channels and notes, both in seconds, out as a MIDI file, on the project's own tempo.
@@ -472,6 +474,7 @@ def write(
             events=events,
             tracks=tracks,
             markers=markers,
+            project_key=project_key,
             ppq=ppq,
         ),
     )
@@ -488,6 +491,7 @@ def to_bytes(
     events=(),
     tracks=(),
     markers=(),
+    project_key: str | None = None,
     ppq: int | None = None,
 ) -> bytes:
     """Export MIDI without requiring an intermediate file; keyword arguments match `write`."""
@@ -502,6 +506,7 @@ def to_bytes(
         events=events,
         tracks=tracks,
         markers=markers,
+        project_key=project_key,
         ppq=ppq,
     ).save(file=stream)
     return stream.getvalue()
@@ -534,6 +539,7 @@ def _build(
     events=(),
     tracks=(),
     markers=(),
+    project_key: str | None = None,
     ppq: int | None = None,
 ) -> mido.MidiFile:
     """Assemble the SMF. Stream entries sort by `(tick, group, seq)` and never re-sort peers by control.
@@ -566,6 +572,19 @@ def _build(
     track_list = sorted(tracks, key=lambda item: item.index)
     channel_by_number = {entry.channel: entry for entry in channel_entries}
 
+    # A project key edit affects only the opening signature. In DAW mode original
+    # signatures keep their source tracks and order unless the opening key changed.
+    original_key = initial_key(track_list)
+    changed_key = project_key is not None and project_key != original_key
+    key_events = [
+        (_tick(event.time, tempo_map, division) + lead_in, event.key)
+        for track in track_list
+        for event in track.events
+        if event.type == "key_signature" and chosen != "daw" and not (changed_key and event.time == 0)
+    ]
+    if changed_key and project_key:
+        key_events.append((lead_in, project_key))
+
     # MarkerList dedupes per beat for the editor; source markers carried in track meta events win
     # first and only markers the track list does not already emit are added by the conductor block.
     remaining_markers = Counter(markers_text)
@@ -585,6 +604,8 @@ def _build(
             items.append((tick, 0, len(items), 0, mido.MetaMessage("set_tempo", tempo=value)))
         for tick, message in signatures:
             items.append((tick, 0, len(items), 0, message))
+        for tick, key in key_events:
+            items.append((tick, 0, len(items), 0, mido.MetaMessage("key_signature", key=key)))
         for tick, name in markers_text:
             if remaining_markers[(tick, name)] > 0:
                 remaining_markers[(tick, name)] -= 1
@@ -666,6 +687,8 @@ def _build(
         for meta in getattr(info, "events", ()):
             tick = _tick(meta.time, tempo_map, division) + lead_in
             if meta.type == "key_signature":
+                if changed_key and meta.time == 0:
+                    continue
                 msg = mido.MetaMessage("key_signature", key=meta.key)
             elif meta.type == "instrument_name":
                 msg = mido.MetaMessage("instrument_name", name=meta.text)

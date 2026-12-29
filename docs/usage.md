@@ -80,6 +80,32 @@ quantizing keep notes at least one snap cell long.
 
 Paste aligns the first note to the grid and quantizes the spacing within the copied block.
 
+## Chord track and key
+
+Choose **Tools → Analyse Chords and Key…**. Use audible MIDI channels (excluding drum
+channel 9) or the displayed audio spectrum. For a passage, Shift-drag on the ruler first.
+The dialog also recognises selected notes and A–B endpoints. Choose **Whole song** to
+ignore a selection.
+
+Choose a beat, half-bar or bar interval and click **Analyse**. Short intervals follow
+faster changes. A whole bar can group the notes of a broken chord. The optional bass
+display uses slash notation such as `C/E`. Double-click a preview row to seek to it.
+
+Review the ranked major and minor keys and choose which results to apply. Replacing
+chords clears previous labels inside the chosen range, including gaps between detected
+chords. A selection leaves the project key unchanged unless you check **Set project key**.
+Applying the results takes one undo step. The suggestions depend on the pitches present
+and can be ambiguous in sparse passages or across a change of key.
+
+**View → Chord Track** opens the lane for manual editing. Double-click an empty space to
+add a chord or a block to edit its symbol and beat boundaries. The first beat is 0.
+Drag a block to move it, drag an edge to resize it, or press **Delete** to remove it.
+**Escape** cancels a drag. Right-click a long chord and choose **Split chord here** to cut
+it at the nearest snap point. Double-click the left heading to set or clear the project key.
+
+Chord labels are annotations stored in the `.nto` project. MIDI export writes the project
+key as the opening key signature and preserves later imported key changes.
+
 ## Velocity and controllers
 
 Choose **Pen** or **Select** to open the lane under the roll. **View → Velocity and Controllers**
