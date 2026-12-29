@@ -132,3 +132,12 @@ def test_replacing_the_notes_keeps_a_free_id_free() -> None:
     document.replace_notes([Note(60, 0.0, 1.0, id=4)], next_id=9)
     assert document.next_id == 9
     assert document.add_note(Note(62, 0.0, 1.0)).id == 9
+
+
+def test_note_row_round_trip_keeps_every_field_and_defaults_for_short_rows() -> None:
+    from namioto.document import note_from_row, note_to_row
+
+    note = Note(64, 1.5, 0.25, channel=3, id=42, lyric="ら", velocity=71, release_velocity=12, track=2, seq=(5, 9))
+    assert note_to_row(note_from_row(note_to_row(note))) == note_to_row(note)
+    assert note_from_row((60, 0.0, 0.5)).channel == 0
+    assert note_from_row((60, 0.0, 0.5)).velocity == 100

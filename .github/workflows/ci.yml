@@ -28,8 +28,23 @@ jobs:
       - run: uvx ruff check namioto tests scripts/package_release.py
       - run: uv run --no-sync pytest
 
+  checks-windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.14'
+          enable-cache: true
+      # sounddevice and supriya-midi wheels bundle their Windows PortAudio/PortMidi binaries;
+      # tests run headless with QT_QPA_PLATFORM=offscreen and fake MIDI ports (see tests/conftest.py)
+      - run: uv sync --locked --extra cpu --extra separation
+      - run: uvx ruff check namioto tests scripts/package_release.py
+      - run: uv run --no-sync pytest
+
   build:
-    needs: checks
+    needs: [checks, checks-windows]
     strategy:
       fail-fast: false
       matrix:

@@ -23,6 +23,7 @@ from namioto import __version__, ipc, midi, project
 from namioto import lyrics as words
 from namioto.channels import CHANNEL_COUNT, Channel, free_channel
 from namioto.channels import set_field as channel_set_field
+from namioto.document import note_to_row
 from namioto.ipc import IpcError
 from namioto.ui.roll import PITCH_MAX, PITCH_MIN
 
@@ -467,20 +468,7 @@ class WindowBridge:
         if not isinstance(entries, list) or not entries:
             raise IpcError("bad_params", "notes must be a non-empty list")
         view = self.window.view
-        kept = [
-            (
-                item.pitch,
-                item.start,
-                item.duration,
-                item.channel,
-                item.id,
-                item.note.lyric,
-                item.note.velocity,
-                item.note.release_velocity,
-                item.note.track,
-            )
-            for item in view.notes()
-        ]
+        kept = [note_to_row(item.note) for item in view.notes()]
         arriving = []
         for entry in entries:
             pitch, start, duration, channel = self._note_spec(entry)
@@ -516,22 +504,7 @@ class WindowBridge:
                 remaining.remove(item)
                 removed += 1
                 break
-        view.set_notes(
-            [
-                (
-                    item.pitch,
-                    item.start,
-                    item.duration,
-                    item.channel,
-                    item.id,
-                    item.note.lyric,
-                    item.note.velocity,
-                    item.note.release_velocity,
-                    item.note.track,
-                )
-                for item in remaining
-            ]
-        )
+        view.set_notes([note_to_row(item.note) for item in remaining])
         return {"removed": removed, "notes": len(remaining)}
 
     def clear_notes(self, _params: dict) -> dict:

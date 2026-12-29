@@ -82,6 +82,57 @@ class Note:
         self.seq = ()
 
 
+def note_to_row(note: Note) -> tuple:
+    """A note as the roll's row tuple: pitch, start, length, channel, id, lyric, vel, release, track, seq."""
+    return (
+        note.pitch,
+        note.start,
+        note.duration,
+        note.channel,
+        note.id,
+        note.lyric,
+        note.velocity,
+        note.release_velocity,
+        note.track,
+        note.seq,
+    )
+
+
+def note_from_row(item, default_channel: int = 0) -> Note:
+    """Build a `Note` from a 3- to 10-element row; missing trailing fields take their defaults."""
+    return Note(
+        item[0],
+        item[1],
+        item[2],
+        item[3] if len(item) > 3 else default_channel,
+        item[4] if len(item) > 4 else 0,
+        item[5] if len(item) > 5 else "",
+        item[6] if len(item) > 6 else 100,
+        item[7] if len(item) > 7 else 0,
+        item[8] if len(item) > 8 else -1,
+        tuple(item[9]) if len(item) > 9 and item[9] else (),
+    )
+
+
+def seconds_note_row(pitch, start_s: float, end_s: float, channel: int, to_beats, **fields) -> tuple:
+    """A roll row for seconds-timed notes: converts both endpoints so lengths survive tempo changes."""
+    start = max(0.0, float(start_s))
+    end = max(start, float(end_s))
+    start_beat = to_beats(start)
+    return (
+        round(pitch),
+        start_beat,
+        to_beats(end) - start_beat,
+        int(channel),
+        fields.get("id", 0),
+        fields.get("lyric", ""),
+        fields.get("velocity", 100),
+        fields.get("release_velocity", 0),
+        fields.get("track", -1),
+        fields.get("seq", ()),
+    )
+
+
 class Document:
     """The notes and the channels of one score, with the invariants the roll relies on.
 

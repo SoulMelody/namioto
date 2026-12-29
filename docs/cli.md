@@ -114,29 +114,33 @@ uv run namioto-cli align vocal.wav --words "你好 世界" --language Chinese --
 uv run namioto-cli align vocal.wav --words "き み の" --json
 ```
 
-`--words` is one word per note, in the order they sound; the command aligns the whole file in one CTC
-pass and writes the time it found for each word. A word the model could not place comes back as `null`.
+`--words` is one word per note, in the order they sound. OmniaSR CTC-300M aligns the whole file in one
+global CTC pass; for Chinese and Cantonese its coarse word times then anchor a TiFA 1.0 PyTorch
+refinement pass when torch is available (falling back to OmniaSR otherwise). A word the model could not
+place comes back as `null`.
 
-The command needs an ONNX Runtime extra (`cpu`, `cuda` or `ort-webgpu`), because the aligner runs through ONNX Runtime rather than PyTorch.
+OmniaSR runs through ONNX Runtime from the `cpu` or `cuda` extra; TiFA refinement runs on the PyTorch
+build included in those extras on supported platforms.
 Weights are fetched from the Hugging Face endpoint in Settings → Network on first use, or read from
 `--model DIR` (an OmniaSR CTC ONNX checkpoint directory holding `onnx/model.onnx` and `vocab.json`). See [development](development.md#alignment-weights).
 
 ## Devices and models
 
-The initial `uv sync --extra cpu` installs ONNX Runtime for CPU analysis. Alternatively:
+The initial `uv sync --extra cpu` installs CPU ONNX Runtime. Alternatively:
 
 ```bash
 uv sync --extra cuda
-# Or:
-uv sync --extra ort-webgpu
 # Source separation, on top of either:
 uv sync --extra separation
 ```
 
-`cuda` also installs torch and MuScriptor (lyric alignment and Qwen ASR run on any of the three ONNX Runtime extras). CUDA requires the GPU runtime, CUDA 12 and cuDNN 9. WebGPU uses
-Vulkan with the CPU runtime and a provider plugin. CPU and CUDA builds conflict: select one, not
-both. The editor's Settings → Devices chooses the backend used by `--device gpu`. If a GPU provider
-cannot be created, ONNX Runtime reports it and continues on CPU.
+The actual extras in `pyproject.toml` are `cpu`, `cuda` and `separation` (there is no separate
+`ort-webgpu` extra). `cpu` includes `onnxruntime` and the `onnxruntime-ep-webgpu` provider plugin
+package (WebGPU only needs a Vulkan driver on top of `--extra cpu`), plus torch/MuScriptor on
+supported platforms. `cuda` installs `onnxruntime-gpu` with torch and MuScriptor. CUDA requires the
+GPU runtime, CUDA 12 and cuDNN 9. CPU and CUDA builds conflict: select one, not both. The editor's
+Settings → Devices chooses the backend used by `--device gpu`. If a GPU provider cannot be created,
+ONNX Runtime reports it and continues on CPU.
 
 Models are downloaded separately from this project's `models` release or GAME's release.
 They are not included in builds. Configure a GitHub mirror or proxy in Settings → Network

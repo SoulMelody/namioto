@@ -39,13 +39,14 @@ Type or paste a lyric into it, or let the model hear it, and then **Align**:
   what it heard. Recognition language is picked beside **Language**; empty lets the model identify
   it. The text is left in the box to correct: a rounded character costs a wrong time on every note
   after it, so the model's answer is a draft, never the words themselves.
-- **Align** runs Qwen3-ForcedAligner over the box's text. It answers a time per unit it read, and
-  the units are matched back onto the words by their text, so a word split across two units keeps
-  the whole span. A word the model could not place keeps the note's current time, and the log
-  counts those instead of inventing a time for them.
-- Accepting writes the box's words onto the notes of the active channel, one per note in time
-  order, and moves those notes onto the aligned spans. Both are one undo step each; a note past the
-  end of the text keeps no word and is not moved.
+- **Align** aligns the whole file against the box's text with **OmniaSR CTC-300M** (one global CTC
+  pass, units matched back to input words by text). For Chinese and Cantonese, the coarse OmniaSR
+  word spans anchor a **TiFA 1.0 PyTorch** refinement pass (falling back to OmniaSR's result if TiFA
+  is unavailable). A word the model could not place is interpolated between its placed neighbours
+  for note mapping, and the log reports placement counts.
+- Accepting writes the box's words onto the notes of the active channel by syllable onset order,
+  **without moving note timings or pitches** and without consuming unrelated words; it is one undo
+  step, and notes with no mapped word get an empty lyric.
 
 - **Language** picks how the aligner reads the text; it knows eleven, from Chinese and Japanese to
   Spanish.

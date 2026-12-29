@@ -15,10 +15,10 @@ from __future__ import annotations
 
 import multiprocessing
 import pathlib
-from dataclasses import replace
 import queue
 import shutil
 from collections.abc import Callable
+from dataclasses import replace
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (

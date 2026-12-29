@@ -4,14 +4,16 @@
 
 ## Source setup
 
-Install uv, Python 3.12+ and PortAudio, then run from the repository root:
+Install uv, Python `>=3.13,<3.15` (3.13 or 3.14) and PortAudio, then run from the repository root:
 
 ```bash
 uv sync --extra cpu
 uv run namioto
 ```
 
-Choose `--extra cuda` or `--extra ort-webgpu` instead if needed; see [devices](cli.md#devices-and-models).
+Choose `--extra cuda` for GPU ONNX Runtime instead, or add `--extra separation` for pymss source
+separation; WebGPU needs no extra extra because `--extra cpu` already includes `onnxruntime-ep-webgpu`
+(it still requires a working Vulkan driver). See [devices](cli.md#devices-and-models).
 Audio output goes through `sounddevice`, which needs the system PortAudio its Linux wheel does not
 carry - `libportaudio2` on Debian, `portaudio` on Arch. Everything else is a prebuilt wheel, MIDI
 ports included, so no compiler, meson or pybind11 is involved at any point.
@@ -26,7 +28,15 @@ uvx ruff check namioto tests
 uvx ruff format namioto tests
 uvx ty check
 uv run scripts/bench_spectrum.py
+uv run python scripts/bench_quality.py --json
 ```
+
+`scripts/bench_quality.py` runs an offline synthetic transcription/alignment/MIDI quality benchmark
+(no model weights needed) and reports note F1, onset and duration MAE, octave error rate, lyric
+alignment onset/offset error and MIDI round-trip data loss. Pass `--audio SONG.wav --reference-midi
+ref.mid --engine game|muscriptor` on a machine with the models installed to score a real run.
+The offline synthetic benchmark and MIDI round-trip fidelity checks run in CI on both Linux and
+Windows through `tests/test_benchmark.py` and `tests/ui/test_transcription_quality.py`.
 
 The default test run excludes slow beat-tracker tests. Tests must not require a display,
 a synthesiser or an audio device. See `tests/conftest.py` and `tests/test_ui.py`
@@ -125,6 +135,7 @@ Packages are written to `dist/release/`.
 | Location | Responsibility |
 | --- | --- |
 | `namioto/ui/` | Qt editor, dialogs, spectrum rendering and remote-control server |
+| `namioto/ui/{midi_session,project_session,playback_ops,transcription_ops,lyrics_ops,sources_ops,mtc_ops}.py` | `MainWindow` domain mixins (see below) |
 | `namioto/analysis/` | Spectrum, tempo, transcription, alignment, model downloads and devices |
 | `namioto/lyrics.py` | The word a note sings, and how a text becomes one word per note |
 | `namioto/document.py`, `project.py`, `midi.py` | Notes, project persistence and MIDI interchange |
@@ -137,3 +148,13 @@ Read module docstrings before changes. Keep Qt imports under `namioto/ui/`; core
 project, MIDI and lyrics modules must remain usable without Qt. Note editing uses beats
 internally; project files and MIDI use seconds. Keep conversions at the piano-roll boundary,
 and keep each user gesture as one undo step.
+
+`MainWindow` composes those seven domain mixins with `QMainWindow` via multiple inheritance. Each
+mixin is a plain Python class: it never subclasses `QObject` and defines no `__init__` (state is
+initialised on `MainWindow`), so MRO only resolves methods. `MainWindow` itself keeps construction,
+Qt event overrides (`closeEvent`, `changeEvent`, drag/drop), menus, bindings and the methods whose
+module-level names tests patch on `namioto.ui.app` (for example `MeterDialog`, `SongLoader`,
+`SpectrumLoader` in `load_audio` and `TempoLoader`). Methods in a mixin call sibling methods through
+`self`, and import dialog classes or helpers from their defining modules (patch those module paths
+when replacing a dialog class in tests). `SongLoader` lives in `namioto/ui/song.py` and is re-exported
+from `namioto.ui.app` for existing callers and `fake_loaders`.

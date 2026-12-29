@@ -40,6 +40,7 @@ from namioto.channels import (
     free_channel,
     paste_track,
 )
+from namioto.document import note_to_row
 from namioto.i18n import tr
 from namioto.ui import icons
 from namioto.ui.controls import CORNER_RADIUS, FIELD_HEIGHT, icon_button
@@ -52,22 +53,8 @@ ACTIVE_BORDER = 2
 
 
 def _note_rows(notes) -> list[tuple]:
-    """Notes as the rows `PianoRollView.replace` takes: pitch, start, length, channel, id, lyric, velocity."""
-    return [
-        (
-            note.pitch,
-            note.start,
-            note.duration,
-            note.channel,
-            note.id,
-            note.lyric,
-            note.velocity,
-            note.release_velocity,
-            note.track,
-            note.seq,
-        )
-        for note in notes
-    ]
+    """Notes as the rows `PianoRollView.replace` takes (see `document.note_to_row`)."""
+    return [note_to_row(note) for note in notes]
 
 
 class _NameLabel(QLabel):

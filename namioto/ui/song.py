@@ -21,6 +21,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from namioto.audio import Output
 from namioto.audio.eq import BAND_COUNT
+from namioto.ui.loading import LoadingThread
 
 ENGINE_RATE = 48000
 BLOCK_FRAMES = 1024
@@ -189,3 +190,21 @@ class SongPlayer(QObject):
             return
         self._finished_poll.stop()
         self.finished.emit()
+
+
+class SongLoader(LoadingThread):
+    """Decodes the file (or a soloed mix of stems) for playback off the GUI thread."""
+
+    loaded = Signal(object, int)
+
+    def __init__(self, path, parent=None, mode: str = "mono", mix_paths=None, gains=None):
+        super().__init__(path, parent)
+        self.mode = mode
+        self.mix_paths = list(mix_paths) if mix_paths is not None else None
+        self.gains = list(gains) if gains is not None else None
+
+    def load(self) -> None:
+        if self.mix_paths is not None:
+            self.loaded.emit(*mix_songs(self.mix_paths, self.mode, self.gains))
+        else:
+            self.loaded.emit(*load_song(self.path, self.mode))

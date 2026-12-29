@@ -141,6 +141,8 @@ def fake_loaders(monkeypatch):
     _Loader.created = []
     monkeypatch.setattr("namioto.ui.app.SongLoader", _Loader)
     monkeypatch.setattr("namioto.ui.app.SpectrumLoader", _Loader)
+    monkeypatch.setattr("namioto.ui.sources_ops.SongLoader", _Loader)
+    monkeypatch.setattr("namioto.ui.sources_ops.SpectrumLoader", _Loader)
     return _Loader.created
 
 
@@ -263,7 +265,7 @@ def test_transcribe_stem_engine_and_range_preserve_manual_notes(own_window, monk
         def notes(self):
             return [(1.5, 2.5, 62.0), (2.5, 5.5, 64.0), (5.5, 7.0, 67.0)]
 
-    monkeypatch.setattr("namioto.ui.app.TranscriptionDialog", FakeDialog)
+    monkeypatch.setattr("namioto.ui.sources_ops.TranscriptionDialog", FakeDialog)
     ok = w.transcribe_stem("guitar", engine="muscriptor", range_seconds=(2.0, 6.0), target_channel=0)
     assert ok is True
     assert captured["engine"] == "muscriptor" and captured["separate_first"] is False

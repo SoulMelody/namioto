@@ -387,16 +387,25 @@ def test_pymss_catalog_options_pin_defaults_and_accept_catalog_models(monkeypatc
     separation.clear_model_cache()
     entries = [
         types.SimpleNamespace(
-            name="my_six_stem.ckpt", primary_category="music_stems", secondary_category="six_stem",
-            secondary_category_cn="六轨分离", sort_key="",
+            name="my_six_stem.ckpt",
+            primary_category="music_stems",
+            secondary_category="six_stem",
+            secondary_category_cn="六轨分离",
+            sort_key="",
         ),
         types.SimpleNamespace(
-            name="HTDemucs4.th", primary_category="music_stems", secondary_category="four_stem",
-            secondary_category_cn="四轨分离", sort_key="",
+            name="HTDemucs4.th",
+            primary_category="music_stems",
+            secondary_category="four_stem",
+            secondary_category_cn="四轨分离",
+            sort_key="",
         ),
         types.SimpleNamespace(
-            name="karaoke_model.ckpt", primary_category="karaoke", secondary_category="karaoke",
-            secondary_category_cn="卡拉OK", sort_key="",
+            name="karaoke_model.ckpt",
+            primary_category="karaoke",
+            secondary_category="karaoke",
+            secondary_category_cn="卡拉OK",
+            sort_key="",
         ),
     ]
     fake = types.ModuleType("pymss")

@@ -13,11 +13,12 @@ notes against what you hear and see.
 - Extract singing-voice notes with [GAME](https://github.com/openvpi/GAME).
 - Extract instrument parts with [MuScriptor](https://github.com/muscriptor/muscriptor), one channel
   per instrument it hears.
-- Separate a mix into vocals and instrumental first, so each engine hears only its own stem.
+- Separate a mix into stems with pymss models: audition individual parts with mute/solo and L/R/Mid/Side,
+  and transcribe a single stem or an A–B selection without touching manual edits outside it.
 - Add lyrics and readings, hear them out of the recording with
   [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-0.6B), align them against a separated vocal with
-  [Qwen3-ForcedAligner](https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B), and adjust how the
-  sounds map onto notes.
+  [OmniaSR CTC-300M](https://huggingface.co/SajayR/omniasr-ctc-300m-forced-aligner) (refined by OpenVPI
+  TiFA 1.0 for Chinese and Cantonese), and map the words onto notes without moving note timing.
 - Save your work as a `.nto` project and export MIDI.
 - Run analysis, extraction and alignment from the command line, or control a running editor
   remotely.
@@ -58,7 +59,7 @@ It needs the `separation` extra, and the same models are available as `namioto-c
 
 ## Install and launch
 
-You need [uv](https://docs.astral.sh/uv/), Python 3.12 or newer, and a C++17 compiler.
+You need [uv](https://docs.astral.sh/uv/), Python `>=3.13,<3.15` (3.13 or 3.14), and a C++17 compiler.
 For a source checkout, first follow the [source setup prerequisites](docs/development.md#source-setup).
 From the cloned repository directory, run:
 

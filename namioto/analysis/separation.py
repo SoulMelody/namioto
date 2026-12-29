@@ -141,7 +141,15 @@ def _options_for_language(lang: str) -> tuple[tuple[str, str], ...]:
         category_rank = {
             cat: i
             for i, cat in enumerate(
-                ("music_stems", "vocal", "instrumental", "experimental_general", "legacy_models", "legacy_vr", "karaoke")
+                (
+                    "music_stems",
+                    "vocal",
+                    "instrumental",
+                    "experimental_general",
+                    "legacy_models",
+                    "legacy_vr",
+                    "karaoke",
+                )
             )
         }
         rest.sort(

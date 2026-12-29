@@ -44,7 +44,17 @@ from PySide6.QtWidgets import (
 
 from namioto.analysis.spectrum import MIDI_OFFSET, NOTE_COUNT, NoteSpectrum
 from namioto.channels import CHANNEL_COUNT, Channel, free_channel
-from namioto.document import MIN_DURATION, PITCH_COUNT, PITCH_MAX, PITCH_MIN, STORED_MIN_DURATION, Document, Note
+from namioto.document import (
+    MIN_DURATION,
+    PITCH_COUNT,
+    PITCH_MAX,
+    PITCH_MIN,
+    STORED_MIN_DURATION,
+    Document,
+    Note,
+    note_from_row,
+    note_to_row,
+)
 from namioto.i18n import tr
 from namioto.interaction import Interaction, Tool
 from namioto.markers import Marker, MarkerList
@@ -566,21 +576,7 @@ class PianoRollView(QGraphicsView):
         with self._edit("Replace notes"):
             self._drop_items()
             self.document.replace_notes(
-                (
-                    Note(
-                        item[0],
-                        item[1],
-                        item[2],
-                        item[3] if len(item) > 3 else 0,
-                        item[4] if len(item) > 4 else 0,
-                        item[5] if len(item) > 5 else "",
-                        item[6] if len(item) > 6 else 100,
-                        item[7] if len(item) > 7 else 0,
-                        item[8] if len(item) > 8 else -1,
-                        tuple(item[9]) if len(item) > 9 and item[9] else (),
-                    )
-                    for item in notes
-                ),
+                (note_from_row(item) for item in notes),
                 next_id,
             )
             for note in self.document.notes:
@@ -662,21 +658,7 @@ class PianoRollView(QGraphicsView):
     def _capture(self) -> _RollState:
         return _RollState(
             channels=tuple(self.channels),
-            notes=tuple(
-                (
-                    note.pitch,
-                    note.start,
-                    note.duration,
-                    note.channel,
-                    note.id,
-                    note.note.lyric,
-                    note.note.velocity,
-                    note.note.release_velocity,
-                    note.note.track,
-                    note.note.seq,
-                )
-                for note in self.notes()
-            ),
+            notes=tuple(note_to_row(note.note) for note in self.notes()),
             selected=frozenset(index for index, item in enumerate(self._items) if item.isSelected()),
             active_channel=self.active_channel,
             tempo=self._tempo,
