@@ -79,9 +79,10 @@ PARAMETERS: tuple[Field, ...] = (
         "choice",
         "0.6B",
         "Recognition model",
-        "Qwen3-ASR size for lyric recognition; ONNX 0.6B downloads 0.9 GB, 1.7B downloads 1.9 GB",
-        choices=qwen_asr.SIZES,
-        labels=("0.6B", "1.7B"),
+        "Qwen3-ASR model and precision for lyric recognition; default Q4 runs on CPU, "
+        "larger Younicorn variants target GPUs",
+        choices=qwen_asr.ASR_MODELS,
+        labels=qwen_asr.ASR_MODEL_LABELS,
     ),
     Field(
         "device",

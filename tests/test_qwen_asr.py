@@ -90,6 +90,24 @@ def test_an_unknown_language_is_refused_before_the_run() -> None:
         qwen_asr.recognize(object(), "/tmp/a.wav", "Klingon")
 
 
+def test_younicorn_variants_are_distinct_downloadable_choices() -> None:
+    from namioto.analysis import alignment
+
+    default_spec = next(item for item in alignment.PARAMETERS if item.name == "asr_model")
+    assert qwen_asr.ASR_MODELS[0] == "0.6B" and default_spec.default == "0.6B"
+    spec = qwen_asr.checkpoint("1.7B-fp16")
+    assert spec.repo == "Younicorn/Qwen3-ASR-1.7B-ONNX"
+    assert "onnx/audio_encoder_fp16.onnx" in spec.files
+    assert "onnx/decoder_model_merged_fp16.onnx_data" in spec.files
+    assert "onnx/embed_tokens_fp16.onnx" in spec.files
+    # the mixed yd-q8mf16 decoder pairs with the fp16 embedding table
+    yd = qwen_asr.checkpoint("1.7B-yd-q8mf16")
+    assert "onnx/embed_tokens_fp16.onnx" in yd.files and "onnx/embed_tokens_yd-q8mf16.onnx" not in yd.files
+    # each option gets its own directory so different precisions can coexist
+    dirs = {qwen_asr.checkpoint(name).directory for name in qwen_asr.ASR_MODELS}
+    assert len(dirs) == len(qwen_asr.ASR_MODELS)
+
+
 def test_the_17b_checkpoint_uses_its_own_onnx_folder_and_sharded_repo(tmp_path) -> None:
     spec = qwen_asr.checkpoint("1.7B")
     assert spec.repo == "subtitleking/qwen3-asr-1.7b-onnx"

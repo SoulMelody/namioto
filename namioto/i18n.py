@@ -346,6 +346,7 @@ CATALOGS: dict[str, dict[str, str]] = {
         "By whitespace": "按空白分词",
         "How the lyric box splits into units for alignment: one character each, or one whitespace word each": "对齐时歌词框如何切分为单位：逐字切分（每个字一个单位），或按空白分隔的词切分",
         "Recognition model": "识别模型",
+        "Qwen3-ASR model and precision for lyric recognition; default Q4 runs on CPU, larger Younicorn variants target GPUs": "自动识别歌词所用的 Qwen3-ASR 模型与精度；默认 Q4 在 CPU 运行，较大的 Younicorn 规格面向高显存 GPU",
         "Qwen3-ASR size for lyric recognition; ONNX 0.6B downloads 0.9 GB, 1.7B downloads 1.9 GB": "自动识别歌词所用的 Qwen3-ASR 规格；ONNX 版 0.6B 下载约 0.9 GB，1.7B 下载约 1.9 GB（均无需 PyTorch）",
         "Run on the CPU, or on the GPU device chosen in Settings (the ONNX models run on CPU or GPU)": "在 CPU 或设置中选定的 GPU 设备上运行（ONNX 模型支持 CPU 和 GPU）",
         "Paste lyrics here, or recognize them from the loaded audio": "在这里粘贴歌词，或从已载入的音频中识别",

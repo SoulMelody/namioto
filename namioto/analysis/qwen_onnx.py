@@ -102,6 +102,13 @@ class OnnxQwenModel:
     embed: object
     decoder: object
 
+    @property
+    def decoder_dtype(self):
+        for item in self.decoder.get_inputs():
+            if item.name == "past_key_values.0.key":
+                return np.float16 if item.type == "tensor(float16)" else np.float32
+        return np.float32
+
 
 def _compiled_tokenizer(tokenizer):
     """A tokenizer exposing `.encode(...)` and `.decode(...)`.
@@ -127,7 +134,18 @@ def session_device(device: str) -> str:
     return "cpu" if device == "directml" else device
 
 
-def open_model(directory: str | pathlib.Path, device: str, required_files: tuple[str, ...]) -> OnnxQwenModel:
+def _pick_component(onnx_dir: pathlib.Path, component: str, order: tuple[str, ...]) -> pathlib.Path:
+    for tag in order:
+        candidate = onnx_dir / f"{component}_{tag}.onnx"
+        if candidate.is_file():
+            return candidate
+    found = sorted(onnx_dir.glob(f"{component}_*.onnx"))
+    if found:
+        return found[0]
+    raise FileNotFoundError(f"no {component}_*.onnx graph in {onnx_dir}")
+
+
+def open_model(directory: str | pathlib.Path, device: str, required_files: tuple[str, ...] = ()) -> OnnxQwenModel:
     """Open the three ORT sessions for `device` (a `devices` key such as `cpu`, `cuda`, `webgpu`)."""
     device = session_device(device)
     try:
@@ -137,7 +155,9 @@ def open_model(directory: str | pathlib.Path, device: str, required_files: tuple
         raise ModuleNotFoundError(MISSING) from error
 
     target = pathlib.Path(directory)
-    missing = [name for name in required_files if not (target / name).is_file()]
+    core_files = ("config.json", "tokenizer.json")
+    check = required_files or core_files
+    missing = [name for name in check if not (target / name).is_file()]
     if missing:
         raise FileNotFoundError(f"{target} is not a complete ONNX checkpoint: missing {', '.join(missing)}")
     config = json.loads((target / "config.json").read_text(encoding="utf-8"))
@@ -146,10 +166,11 @@ def open_model(directory: str | pathlib.Path, device: str, required_files: tuple
     eos = gen_config.get("eos_token_id", DEFAULT_EOS_IDS)
     eos_ids = tuple(int(x) for x in (eos if isinstance(eos, list) else [eos]))
     onnx_dir = target / "onnx"
-    encoder_path = onnx_dir / "audio_encoder_fp16.onnx"
-    embed_path = onnx_dir / "embed_tokens_q4.onnx"
-    merged = onnx_dir / "decoder_model_merged_q4.onnx"
-    decoder_path = merged if merged.is_file() else onnx_dir / "decoder_model_q4.onnx"
+    encoder_path = _pick_component(onnx_dir, "audio_encoder", ("fp16", "yd-q8mf16", "q8f16", "q4f16", "q4"))
+    embed_path = _pick_component(onnx_dir, "embed_tokens", ("q4", "fp16", "q8f16", "q4f16"))
+    decoder_path = _pick_component(onnx_dir, "decoder_model_merged", ("q4", "yd-q8mf16", "q8f16", "q4f16", "fp16"))
+    if decoder_path is None:  # subtitleking layout without merged names
+        decoder_path = _pick_component(onnx_dir, "decoder_model", ("q4",))
     return OnnxQwenModel(
         directory=target,
         device=device,
@@ -172,17 +193,23 @@ def decode_text(model: OnnxQwenModel, ids: list[int]) -> str:
 
 def encode_with_audio(model: OnnxQwenModel, prompt: str, mel_frames: int) -> np.ndarray:
     """Expand the single `<|audio_pad|>` placeholder to the encoder's audio token count and tokenize."""
-    count = audio_token_count(mel_frames)
+    count = mel_frames or audio_token_count(mel_frames)
     expanded = prompt.replace(AUDIO_TOKEN, AUDIO_TOKEN * count, 1)
     return np.asarray([encode_text(model, expanded)], dtype=np.int64)
 
 
 def run_encoder(model: OnnxQwenModel, waveform: np.ndarray) -> tuple[np.ndarray, int]:
-    """Run the audio encoder; returns (`[N, hidden]` fp32 features, mel frame count)."""
+    """Run the audio encoder; returns (`[N, hidden]` fp32 features, encoder feature token count N)."""
     mel = log_mel(waveform)
-    (features,) = model.encoder.run(None, {"input_features": np.ascontiguousarray(mel, dtype=np.float32)})
-    features = np.asarray(features, dtype=np.float32)
-    return features, mel.shape[2]
+    feeds = {"input_features": np.ascontiguousarray(mel, dtype=np.float32)}
+    encoder_inputs = {item.name: item.type for item in model.encoder.get_inputs()}
+    if "input_features_mask" in encoder_inputs:  # Younicorn exports take an int64 frame mask
+        dtype = np.int64 if encoder_inputs["input_features_mask"] == "tensor(int64)" else np.float32
+        feeds["input_features_mask"] = np.ones((1, mel.shape[2]), dtype=dtype)
+    (features,) = model.encoder.run(None, feeds)
+    features = np.asarray(features, dtype=np.float32).reshape(-1, features.shape[-1])
+    # return the actual feature token count so the prompt's <audio_pad> span matches this encoder's output
+    return features, features.shape[0]
 
 
 def embed_prompt(model: OnnxQwenModel, input_ids: np.ndarray, audio_features: np.ndarray) -> np.ndarray:
@@ -199,10 +226,18 @@ def embed_prompt(model: OnnxQwenModel, input_ids: np.ndarray, audio_features: np
 
 
 def greedy_generate(model: OnnxQwenModel, prompt_emb: np.ndarray, max_new_tokens: int = MAX_NEW_TOKENS) -> list[int]:
-    """Greedy autoregressive decoding through `decoder_model_merged_q4`'s KV cache."""
+    """Greedy autoregressive decoding through the merged decoder's KV cache (any layer count)."""
+    decoder_inputs = {item.name: item.type for item in model.decoder.get_inputs()}
     out_names = [o.name for o in model.decoder.get_outputs()]
-    kv_outputs = [out_names.index(f"present.{layer}.{kind}") for layer in range(28) for kind in ("key", "value")]
-    kv_inputs = [f"past_key_values.{layer}.{kind}" for layer in range(28) for kind in ("key", "value")]
+    num_layers = sum(1 for name in decoder_inputs if name.startswith("past_key_values.") and name.endswith(".key"))
+    kv_outputs = [
+        out_names.index(f"present.{layer}.{kind}") for layer in range(num_layers) for kind in ("key", "value")
+    ]
+    kv_inputs = [f"past_key_values.{layer}.{kind}" for layer in range(num_layers) for kind in ("key", "value")]
+    kv_dtype = model.decoder_dtype
+    mask_type = decoder_inputs.get("attention_mask", "tensor(int64)")
+    mask_dtype = np.int64 if mask_type == "tensor(int64)" else np.float32
+    has_keep = "num_logits_to_keep" in decoder_inputs
     cache: list[np.ndarray] | None = None
     past_len = 0
     generated: list[int] = []
@@ -212,15 +247,16 @@ def greedy_generate(model: OnnxQwenModel, prompt_emb: np.ndarray, max_new_tokens
         total = past_len + length
         feeds: dict[str, np.ndarray] = {
             "inputs_embeds": np.ascontiguousarray(cur, dtype=np.float32),
-            "attention_mask": np.ones((1, total), dtype=np.int64),
+            "attention_mask": np.ones((1, total), dtype=mask_dtype),
             "position_ids": np.arange(past_len, total, dtype=np.int64)[None],
-            "num_logits_to_keep": np.array(1, dtype=np.int64),
         }
+        if has_keep:
+            feeds["num_logits_to_keep"] = np.array(1, dtype=np.int64)
         for index, name in enumerate(kv_inputs):
-            feeds[name] = cache[index] if cache is not None else np.zeros((1, 8, 0, 128), dtype=np.float32)
+            feeds[name] = cache[index] if cache is not None else np.zeros((1, 8, 0, 128), dtype=kv_dtype)
         out = model.decoder.run(None, feeds)
         token = int(np.argmax(np.asarray(out[0])[0, -1]))
-        cache = [np.asarray(out[index], dtype=np.float32) for index in kv_outputs]
+        cache = [np.asarray(out[index], dtype=kv_dtype) for index in kv_outputs]
         past_len = total
         if token in model.eos_ids:
             break
