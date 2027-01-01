@@ -25,7 +25,7 @@ def test_every_device_names_the_provider_it_runs_with() -> None:
 
 def test_a_gpu_device_is_told_apart_from_the_cpu() -> None:
     assert tuple(device.key for device in devices.DEVICES if device.kind == "gpu") == devices.GPU_KEYS
-    assert devices.GPU_KEYS == ("cuda", "webgpu", "mlx")
+    assert devices.GPU_KEYS == ("cuda", "webgpu", "directml", "mlx")
     assert devices.get("cpu").kind == "cpu"
     assert devices.AUTO not in devices.KEYS
 
@@ -35,7 +35,7 @@ def test_webgpu_uses_both_the_onnx_plugin_and_torch_webgpu(monkeypatch) -> None:
     assert entry.kind == "gpu" and entry.torch == "webgpu"
     assert entry.label == entry.runtime == "WebGPU"
     assert entry.plugin == "onnxruntime_ep_webgpu"
-    assert store.FIELD_SPECS[("devices", "gpu")].choices == ("", "cuda", "webgpu", "mlx")
+    assert store.FIELD_SPECS[("devices", "gpu")].choices == ("", "cuda", "webgpu", "directml", "mlx")
     assert devices.get("vulkan") is entry
 
     monkeypatch.setattr(devices, "installed", lambda: ("WebGpuExecutionProvider", "CPUExecutionProvider"))
@@ -139,6 +139,18 @@ def test_the_mlx_plugin_registers_through_library_path_with_a_stable_library_key
     monkeypatch.setitem(sys.modules, "onnxruntime", Runtime)
     assert "MLXExecutionProvider" in devices.installed()
     assert ("mlx", "/lib/libonnxruntime_mlx_ep.dylib") in calls
+
+
+def test_directml_device_routes_onnx_to_dml_and_torch_to_webgpu(monkeypatch) -> None:
+    entry = devices.get("directml")
+    assert entry.providers == ("DmlExecutionProvider", "CPUExecutionProvider")
+    assert entry.plugin == ""  # built into onnxruntime-windowsml, never a plugin library
+    assert entry.torch == "webgpu"
+    assert devices.torch_target("directml") == devices.torch_target("webgpu")
+    monkeypatch.setattr(devices, "webgpu_available", lambda: True)
+    assert devices.torch_target("directml") == "webgpu"
+    monkeypatch.setattr(devices, "webgpu_available", lambda: False)
+    assert devices.torch_target("directml") == "cpu"
 
 
 def test_torch_target_maps_the_existing_devices(monkeypatch) -> None:

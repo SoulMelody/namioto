@@ -185,6 +185,8 @@ CATALOGS: dict[str, dict[str, str]] = {
         "install an onnxruntime build with the CUDA provider": "请安装带有 CUDA provider 的 onnxruntime",
         "comes with namioto[webgpu] and needs a compatible WebGPU adapter and driver": "已随 namioto[webgpu] 安装，需要兼容 WebGPU 的显卡和驱动程序",
         "WebGPU": "WebGPU",
+        "DirectML": "DirectML",
+        "install namioto[directml] on Windows; torch models run on torch-webgpu": "在 Windows 上安装 namioto[directml]；torch 模型通过 torch-webgpu 运行",
         "ONNX Runtime is not installed; install namioto[cpu], namioto[cuda] or namioto[webgpu] and restart": "未安装 ONNX Runtime；请安装 namioto[cpu]、namioto[cuda] 或 namioto[webgpu] 后重启",
         "two onnxruntime builds are installed; remove all but one and reinstall namioto[cpu], namioto[cuda] or namioto[webgpu]": "装了两个 onnxruntime 构建；请只保留一个，并装回 namioto[cpu]、namioto[cuda] 或 namioto[webgpu]",
         "Channels": "声道",

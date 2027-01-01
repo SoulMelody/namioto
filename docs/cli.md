@@ -155,6 +155,13 @@ otherwise. To override this choice, set `TORCH_WEBGPU_BACKEND` to `vulkan` or `d
 starting the editor or CLI. Keep **WebGPU** selected for either backend. Existing settings
 that name `vulkan` also select WebGPU.
 
+On Windows, if the WebGPU plugin EP fails with `DXC compile failed` on certain models (such as
+GAME), install the `directml` extra instead (`uv sync --extra directml`, which replaces plain
+`onnxruntime` with `onnxruntime-windowsml` and also installs `torch-webgpu`) and choose **DirectML**
+in Settings → Devices. That routes ONNX models (GAME included) through WindowsML's built-in
+DirectML execution provider and PyTorch models through `torch-webgpu`. `directml` conflicts with
+`cpu`, `webgpu` and `cuda` because their `onnxruntime` builds provide the same Python module.
+
 Models are downloaded separately from this project's `models` release or GAME's release.
 They are not included in builds. Configure a GitHub mirror or proxy in Settings → Network
 if needed. Models have separate licenses, including non-commercial restrictions; see

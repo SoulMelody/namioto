@@ -66,6 +66,16 @@ DEVICES: tuple[Device, ...] = (
         plugin="onnxruntime_ep_webgpu",
         torch="webgpu",
     ),
+    # Windows: ONNX on onnxruntime-windowsml's built-in DirectML EP, PyTorch on torch-webgpu
+    Device(
+        "directml",
+        "DirectML",
+        "gpu",
+        ("DmlExecutionProvider", "CPUExecutionProvider"),
+        runtime="DirectML",
+        hint="install namioto[directml] on Windows; torch models run on torch-webgpu",
+        torch="webgpu",
+    ),
     # Apple Silicon's MLX stack: ONNX models on the MLX plugin EP, PyTorch models on MPS
     Device(
         "mlx",

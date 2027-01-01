@@ -63,6 +63,17 @@ webgpu = [
   "astraf0==0.1.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
   "muscriptor==0.4.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
 ]
+# Windows GPU inference: onnxruntime-windowsml's built-in DirectML EP runs ONNX models without the
+# Dawn shader compiler, while torch-webgpu runs PyTorch models on WebGPU. It does not bundle the
+# onnxruntime-ep-webgpu plugin; its onnxruntime build still conflicts with other onnxruntime builds.
+directml = [
+  "onnxruntime-windowsml ; sys_platform == 'win32'",
+  "torch-webgpu==0.1.0 ; sys_platform == 'win32'",
+  "torch ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+  "torchaudio ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+  "astraf0==0.1.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+  "muscriptor==0.4.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+]
 # pymss brings its own catalog downloader and torch, so a sync with this extra and one of the pytorch
 # extras shares the torch build rather than installing a second one; the weights are fetched on the
 # first separation run and never shipped with the program
@@ -117,6 +128,9 @@ environments = [
 conflicts = [
   [{ extra = "cpu" }, { extra = "cuda" }],
   [{ extra = "webgpu" }, { extra = "cuda" }],
+  [{ extra = "directml" }, { extra = "cuda" }],
+  [{ extra = "directml" }, { extra = "cpu" }],
+  [{ extra = "directml" }, { extra = "webgpu" }],
 ]
 
 # torch is not on PyPI as one package: the CPU wheel and the CUDA wheel are published on their own
@@ -136,9 +150,11 @@ torch = [
   { index = "pytorch-cu134", extra = "cuda" },
   { index = "pytorch-cpu", extra = "cpu" },
   { index = "pytorch-cpu", extra = "webgpu" },
+  { index = "pytorch-cpu", extra = "directml" },
 ]
 torchaudio = [
   { index = "pytorch-cu134", extra = "cuda" },
   { index = "pytorch-cpu", extra = "cpu" },
   { index = "pytorch-cpu", extra = "webgpu" },
+  { index = "pytorch-cpu", extra = "directml" },
 ]

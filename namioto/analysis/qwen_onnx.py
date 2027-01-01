@@ -103,6 +103,19 @@ class OnnxQwenModel:
     decoder: object
 
 
+def _compiled_tokenizer(tokenizer):
+    """A tokenizer exposing `.encode(...)` and `.decode(...)`.
+
+    tokenizers 1.0 turned `Tokenizer` into an uncompiled component spec (`compile()` returns the
+    runnable `CompiledTokenizer`, which has `encode`); tokenizers 0.x `Tokenizer` has no `compile`.
+    """
+    if hasattr(tokenizer, "encode"):
+        return tokenizer
+    if hasattr(tokenizer, "compile"):
+        return tokenizer.compile()
+    return tokenizer
+
+
 def open_model(directory: str | pathlib.Path, device: str, required_files: tuple[str, ...]) -> OnnxQwenModel:
     """Open the three ORT sessions for `device` (a `devices` key such as `cpu`, `cuda`, `webgpu`)."""
     try:
@@ -128,7 +141,7 @@ def open_model(directory: str | pathlib.Path, device: str, required_files: tuple
     return OnnxQwenModel(
         directory=target,
         device=device,
-        tokenizer=Tokenizer.from_file(str(target / "tokenizer.json")),
+        tokenizer=_compiled_tokenizer(Tokenizer.from_file(str(target / "tokenizer.json"))),
         config=config,
         eos_ids=eos_ids,
         encoder=model_store.session(encoder_path, device),
