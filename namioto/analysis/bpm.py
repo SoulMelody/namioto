@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """The tempo algorithms behind one switch: WaveTone's DFT over an onset-flux envelope (the default),
-the librosa beat tracker and the TempoCNN model.
+the librosa beat tracker and the TempoCNN and DeepRhythm models.
 
 Each returns the same `BpmEstimate`, so the editor offers the number and where it came from without
-knowing which algorithm ran. TempoCNN brings ONNX and its model with it, so it is imported only when
-it is the chosen one.
+knowing which algorithm ran. The model backends bring ONNX and their weights with them, so they are
+imported only when one of them is the chosen one.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ SOURCES = {
     "wavetone": "WaveTone onset-flux DFT",
     "librosa": "Librosa beat tracking and least-squares fit",
     "tempocnn": "TempoCNN model",
+    "deeprhythm": "DeepRhythm model",
     "spectrum": "Note-spectrum onset and beat tracking",
 }
 DEFAULT = ALGORITHMS[0]
@@ -90,6 +91,20 @@ def estimate(
         if problem is not None:
             raise RuntimeError(problem)
         result = tempo.estimate(path)
+        agree = sum(1 for local in result.local if local.bpm == round(result.bpm))
+        return BpmEstimate(
+            result.bpm,
+            algorithm,
+            windows=len(result.local),
+            agreement=agree / len(result.local) if result.local else 0.0,
+        )
+    if algorithm == "deeprhythm":
+        from namioto.analysis import deeprhythm, devices
+
+        problem = devices.validate()
+        if problem is not None:
+            raise RuntimeError(problem)
+        result = deeprhythm.estimate(path)
         agree = sum(1 for local in result.local if local.bpm == round(result.bpm))
         return BpmEstimate(
             result.bpm,

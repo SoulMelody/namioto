@@ -24,12 +24,16 @@ uv run namioto-cli tempo song.mp3
 uv run namioto-cli tempo song.mp3 --local
 uv run namioto-cli tempo song.mp3 --json
 uv run namioto-cli tempocnn song.mp3
+uv run namioto-cli deeprhythm song.mp3 --local
 ```
 
 Spectrum analyses 84 bands (C1–B7); `--bench` adds timings and `--threshold` adds detected
 note spans. WaveTone's onset-flux DFT estimator is the editor default. `tempo` uses a
 librosa beat tracker and least-squares fit; local estimates use 12-second windows, 6 seconds
 apart. JSON output includes beats. TempoCNN works best on full mixes rather than stems.
+`deeprhythm` runs `Sg4Dylan/DeepRhythm-ONNX` on non-overlapping 8-second windows at 22050 Hz
+(at least 8 seconds of audio required); its ONNX graph is downloaded from Hugging Face into
+`models/deeprhythm` on first use, and `--device gpu` follows the GPU backend in Settings.
 
 ## Extract notes
 

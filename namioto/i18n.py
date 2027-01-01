@@ -301,6 +301,7 @@ CATALOGS: dict[str, dict[str, str]] = {
         "WaveTone onset-flux DFT": "WaveTone 谱通量 DFT",
         "Librosa beat tracking and least-squares fit": "Librosa 节拍跟踪与最小二乘拟合",
         "TempoCNN model": "TempoCNN 模型",
+        "DeepRhythm model": "DeepRhythm 模型",
         "Double tempo  (*)": "速度加倍  (*)",
         "Halve tempo  (/)": "速度减半  (/)",
         "Pause playback (Space)": "暂停播放（空格）",

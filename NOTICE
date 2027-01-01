@@ -70,6 +70,18 @@ Third-party code and assets
   release is a non-commercial distribution. The program itself - the AGPL-3.0 sources, the wheel and
   the frozen builds - contains none of the models named here.
 
+### DeepRhythm (tempo estimation, ONNX)
+- Upstream: bleugreen/deeprhythm, https://github.com/bleugreen/deeprhythm — License: GNU AGPL version 3
+  (code and model weights).
+- ONNX graph: `Sg4Dylan/DeepRhythm-ONNX` on Hugging Face (`deeprhythm_slim.onnx`, model card license
+  `agpl-3.0`), an end-to-end export taking 8-second 22050 Hz mono PCM windows to class probabilities.
+  Namioto runs it through ONNX Runtime; no PyTorch or deeprhythm Python package is required.
+- Namioto ships no weights: `namioto-cli deeprhythm` and the editor's `deeprhythm` tempo algorithm
+  option fetch `deeprhythm_slim.onnx` (~97 MB, revision pinned and SHA-256 verified) through
+  `namioto.net` from the Hugging Face endpoint in Settings → Network into
+  `platformdirs.user_data_dir("namioto")/models/deeprhythm` on first use. A local copy can also be
+  given with `--model` or `$NAMIOTO_DEEPRHYTHM_MODEL`.
+
 ### GAME (Generative Adaptive MIDI Extractor)
 - Upstream: Team OpenVPI, https://github.com/openvpi/GAME
 - License: MIT (code) / Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International

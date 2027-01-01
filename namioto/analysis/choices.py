@@ -9,7 +9,7 @@ offers the same name.
 
 from __future__ import annotations
 
-ALGORITHMS = ("wavetone", "librosa", "tempocnn")
+ALGORITHMS = ("wavetone", "librosa", "tempocnn", "deeprhythm")
 CHANNEL_MODES = ("mono", "left", "right", "sum", "side", "both")
 # how the note table is built: WaveTone's correlation, noteDigger's STFT, or that STFT fused with
 # a constant-Q transform, which reads the low bands at a resolution the FFT window cannot reach

@@ -10,6 +10,7 @@ COMMANDS = {
     "tempo": "namioto.analysis.beats",
     "wavetone": "namioto.analysis.wavetone",
     "tempocnn": "namioto.analysis.tempo",
+    "deeprhythm": "namioto.analysis.deeprhythm",
     "spectrum": "namioto.analysis.spectrum",
     "harmonic": "namioto.analysis.harmonic",
     "game": "namioto.analysis.game",
