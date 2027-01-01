@@ -73,7 +73,7 @@ def test_a_plugin_device_binds_a_session_to_its_device(monkeypatch) -> None:
     monkeypatch.setattr("onnxruntime.SessionOptions", Options)
     monkeypatch.setattr("onnxruntime.InferenceSession", Session)
 
-    session = model_store.session("/models/x.onnx", "vulkan")
+    session = model_store.session("/models/x.onnx", "webgpu")
 
     # the CPU goes in as the fallback, and the plugin's device first, carrying its power preference
     assert session.options.bound == [
@@ -122,8 +122,8 @@ def test_a_session_carries_its_own_options_on_top_of_the_devices(monkeypatch) ->
 def test_a_plugin_device_that_found_no_gpu_is_refused(monkeypatch) -> None:
     monkeypatch.setattr(model_store.devices, "installed", lambda: ())
     monkeypatch.setattr("onnxruntime.get_ep_devices", lambda: [])
-    with pytest.raises(RuntimeError, match="WebGPU|Vulkan"):
-        model_store.session("/models/x.onnx", "vulkan")
+    with pytest.raises(RuntimeError, match="WebGPU"):
+        model_store.session("/models/x.onnx", "webgpu")
 
 
 def test_unpacking_takes_the_folder_holding_the_first_file(tmp_path, monkeypatch) -> None:

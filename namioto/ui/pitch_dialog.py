@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from namioto.analysis import devices
 from namioto.analysis.pitch import analyse_pitch
 from namioto.i18n import tr
 from namioto.pitch_curve import Sample
@@ -113,10 +114,9 @@ class PitchDialog(QDialog):
             self.scope.addItem(tr("Selection  {start} – {end}", start=start, end=end), True)
         self.scope.addItem(tr("Whole song"), False)
         self.device = QComboBox()
-        self.device.addItem(tr("CPU"), "cpu")
-        self.device.addItem(tr("CUDA"), "cuda")
-        self.device.addItem(tr("Vulkan"), "vulkan")
-        self.device.addItem(tr("MLX (MPS)"), "mps")
+        for device in devices.DEVICES:
+            label = "MLX (MPS)" if device.key == "mlx" else device.label
+            self.device.addItem(tr(label), device.torch)
         self.threshold = QDoubleSpinBox()
         self.threshold.setDecimals(3)
         self.threshold.setRange(0, 1)

@@ -11,10 +11,17 @@ uv sync --extra cpu
 uv run namioto
 ```
 
-Choose `--extra cuda` for CUDA ONNX Runtime or `--extra vulkan` for Vulkan inference instead (the
-`vulkan` extra carries `onnxruntime-ep-webgpu` for the WebGPU plugin plus `torchvulkan` for PyTorch's
-`vulkan` device, and still needs a working Vulkan driver on a GPU with the required features), or
-add `--extra separation` for pymss source separation. See [devices](cli.md#devices-and-models).
+Choose `--extra cuda` for CUDA or `--extra webgpu` for WebGPU. The latter installs the
+`onnxruntime-ep-webgpu` plugin for ONNX models and `torch-webgpu==0.1.0` for PyTorch models
+on supported platforms. It needs a compatible WebGPU adapter and driver. Add `--extra separation`
+to the same sync command for pymss source separation. See [devices](cli.md#devices-and-models)
+for the Windows backend setting.
+
+The locked `torch-webgpu` wheels support Windows x64, Linux x86_64 with glibc 2.35 or later,
+and macOS 26 or later on Apple Silicon. For earlier supported macOS releases on Apple Silicon,
+use the `cpu` extra and select MLX. Linux ARM64 has the ONNX plugin only, so the combined
+WebGPU device is unavailable.
+
 Audio output goes through `sounddevice`, which needs the system PortAudio its Linux wheel does not
 carry - `libportaudio2` on Debian, `portaudio` on Arch. Everything else is a prebuilt wheel, MIDI
 ports included, so no compiler, meson or pybind11 is involved at any point.
@@ -76,7 +83,7 @@ Alignment picks its backend from the **Language** parameter (`namioto/analysis/a
   are accepted only at 0.08–4.0 s width when they intersect the word's rough anchor interval (±2 s),
   otherwise the width-capped rough span (≤2.5 s) is kept and output starts are kept non-decreasing. If `torch` or a valid
   TiFA checkpoint cannot be prepared, that run falls back to the OmniaSR CTC result. TiFA requires a
-  `torch` install (already present with the `cpu` / `cuda` / `vulkan` extras or a separation environment).
+  `torch` install (already present with the `cpu` / `cuda` / `webgpu` extras or a separation environment).
 - **All other languages** use **OmniaSR CTC 300M** (`SajayR/omniasr-ctc-300m-forced-aligner`, Apache-2.0,
   Meta Omnilingual ASR weights): a single 1.3 GB fp32 ONNX graph `onnx/model.onnx` run with `onnxruntime`
   and a pure NumPy CTC Viterbi trellis. `namioto.analysis.omniasr_aligner` fetches the pinned revision

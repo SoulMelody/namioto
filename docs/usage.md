@@ -90,7 +90,7 @@ AstraF0 estimates one pitch at a time. A dense mix can produce gaps or octave ju
 
 Shift-drag the ruler to analyse a passage. Selected notes and A–B endpoints also define
 a range, in that order of priority. Choose **Whole song** to replace the entire curve.
-The CPU and CUDA extras include AstraF0 and its weights. Start with the default voicing
+The `cpu`, `cuda` and `webgpu` extras include AstraF0 and its weights. Start with the default voicing
 threshold of 0.06. Lower it to pick up quiet phrases or raise it to reject noise.
 
 Click **Analyse** to preview the trace and the percentage of voiced frames. **Apply**

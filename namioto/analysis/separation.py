@@ -28,11 +28,13 @@ import re
 import shutil
 import sys
 import traceback
+import warnings
 from collections.abc import Callable, Mapping
 from functools import lru_cache
 from typing import Any
 
 from namioto import i18n, params
+from namioto.analysis import devices
 from namioto.params import Field
 from namioto.utils import config_dir, data_dir, file_stamp, resolved, write_json
 
@@ -81,6 +83,16 @@ _MEMORY_TOKENS = (
     "not enough memory",
 )
 
+DEVICE_FIELD = Field(
+    "device",
+    "choice",
+    "auto",
+    "Device",
+    "Run the separator on the CPU, CUDA, WebGPU (torch-webgpu) or Apple Silicon MLX; "
+    "Auto picks the available GPU backend",
+    choices=("auto", "cpu", "cuda", "webgpu", "mlx"),
+    labels=("Auto", "CPU", "CUDA", "WebGPU", "MLX"),
+)
 PARAMETERS: tuple[Field, ...] = (
     Field(
         "enabled",
@@ -98,16 +110,7 @@ PARAMETERS: tuple[Field, ...] = (
         choices=MODELS,
         labels=MODEL_LABELS,
     ),
-    Field(
-        "device",
-        "choice",
-        "auto",
-        "Device",
-        "Run the separator on the CPU, CUDA, Vulkan (torchvulkan) or Apple Silicon MLX; "
-        "Auto picks the available GPU backend",
-        choices=("auto", "cpu", "cuda", "vulkan", "mlx"),
-        labels=("Auto", "CPU", "CUDA", "Vulkan", "MLX"),
-    ),
+    DEVICE_FIELD,
 )
 
 
@@ -200,6 +203,8 @@ def clear_model_cache() -> None:
 
 
 def coerce_parameters(values: Any) -> dict[str, Any]:
+    if isinstance(values, Mapping) and isinstance(values.get("device"), str):
+        values = {**values, "device": devices.canonical_key(values["device"])}
     result = params.coerce_values(PARAMETERS, values)
     # the model dropdown is built from pymss's live catalog, wider than static PARAMETERS choices
     raw_model = values.get("model") if isinstance(values, Mapping) else None
@@ -215,15 +220,16 @@ def parameter_path() -> pathlib.Path:
 
 def load_parameters() -> dict[str, Any]:
     """What the window opens with: the last run's values, or the defaults for anything unreadable."""
-    base = params.load_values(parameter_path(), PARAMETERS)
+    path = parameter_path()
     try:
-        raw = json.loads(parameter_path().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return base
-    # `params.load_values` checks against static Field.choices; keep a catalog model that passed coerce
-    if isinstance(raw, dict) and "model" in raw:
-        return coerce_parameters({**base, "model": raw["model"]})
-    return base
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return default_parameters()
+    except (OSError, ValueError) as error:
+        warnings.warn(f"{path} could not be read ({error}); defaults are in use", stacklevel=2)
+        return default_parameters()
+    # Migrate the old device key and keep dynamic catalog models before checking static choices.
+    return coerce_parameters(raw)
 
 
 def save_parameters(values: Any) -> pathlib.Path:
@@ -496,26 +502,17 @@ def is_memory_error(report: str) -> bool:
 
 
 def resolve_split_device(choice: str) -> str:
-    """A concrete `MSSeparator` device (`cpu`, `cuda`, `vulkan` or `mlx`) for a parameter choice.
+    """Resolve pymss against torch alone. ONNX providers are optional for separation."""
 
-    `MSSeparator`'s own `auto` never probes torchvulkan, so `auto` is resolved here: CUDA first when
-    its torch build is present, then torchvulkan, then Apple Silicon MLX, then CPU. An explicit choice
-    whose backend is unavailable falls back to CPU rather than failing mid-run.
-    """
-    from namioto.analysis import devices
-
+    choice = devices.canonical_key(choice)
     if choice == "auto":
-        if devices.available("cuda"):
+        if devices.torch_target("cuda") == "cuda":
             return "cuda"
-        if devices.available("vulkan"):
-            return "vulkan"
+        if devices.webgpu_available():
+            return "webgpu"
         return "mlx" if mlx_separation_available() else "cpu"
-    if choice == "cuda":
-        import torch
-
-        return "cuda" if torch.cuda.is_available() else "cpu"
-    if choice == "vulkan":
-        return "vulkan" if devices.torch_target("vulkan") == "vulkan" else "cpu"
+    if choice in ("cuda", "webgpu"):
+        return devices.torch_target(choice)
     if choice == "mlx":
         return "mlx" if mlx_separation_available() else "cpu"
     return "cpu"
@@ -538,27 +535,22 @@ def mlx_separation_available() -> bool:
         return False
 
 
-def _register_vulkan_device() -> bool:
-    """Teach pymss's private-accelerator profile table about `vulkan` before `MSSeparator` loads.
+def _register_webgpu_device() -> bool:
+    """Register WebGPU before pymss snapshots its device table.
 
-    pymss discovers private devices through `pymss_core.device` (the mechanism it already uses for
-    NPU, MLU and TPU): a `DeviceProfile` with `plugin="torchvulkan"` makes its `_select_private_device`
-    import torchvulkan (registering `torch.vulkan`) and select `vulkan:0`. The conservative flags keep
-    pymss on the code paths we verified on torchvulkan: `complex_fft=False` uses real `rfft`/`irfft`
-    instead of complex STFT/ISTFT, windows are built on CPU (`window_on_device=False`), and AMP stays
-    off for fp32 accuracy. Must run before `import pymss` builds `pymss.separator.SUPPORTED_DEVICES`.
+    Use real FFTs, CPU windows and float32 as in the tested BS-RoFormer configuration.
     """
     try:
         import pymss_core.device as core_device
     except ImportError:
         return False
 
-    vendor = "vulkan"
+    vendor = "webgpu"
     if vendor not in core_device._PROFILES:
         core_device._PROFILES[vendor] = core_device.DeviceProfile(
             vendor,
             vendor,
-            plugin="torchvulkan",
+            plugin="torch_webgpu",
             complex_fft=False,
             amp=False,
             channels_last=False,
@@ -574,18 +566,18 @@ def _register_vulkan_device() -> bool:
     return True
 
 
-def _allow_vulkan_in_separator_module() -> None:
-    """Add `vulkan` to pymss's runtime private-vendor allow-list (idempotent, for late imports)."""
+def _allow_webgpu_in_separator_module() -> None:
+    """Add WebGPU to the runtime allow-list even when the catalog imported pymss earlier."""
     try:
         import pymss.separator as separator_module
     except Exception:
         return
-    if "vulkan" not in separator_module._VENDOR_ALIASES:
-        separator_module._VENDOR_ALIASES = frozenset(set(separator_module._VENDOR_ALIASES) | {"vulkan"})
+    if "webgpu" not in separator_module._VENDOR_ALIASES:
+        separator_module._VENDOR_ALIASES = frozenset(set(separator_module._VENDOR_ALIASES) | {"webgpu"})
     # SUPPORTED_DEVICES is captured from backends at import time; keep it in step as well
-    if "vulkan" not in separator_module.SUPPORTED_DEVICES:
+    if "webgpu" not in separator_module.SUPPORTED_DEVICES:
         with contextlib.suppress(AttributeError):
-            separator_module.SUPPORTED_DEVICES = tuple(separator_module.SUPPORTED_DEVICES) + ("vulkan",)
+            separator_module.SUPPORTED_DEVICES = (*separator_module.SUPPORTED_DEVICES, "webgpu")
 
 
 def _split(
@@ -602,8 +594,8 @@ def _split(
     the caller turns that into the message its own audience reads.
     """
     device = resolve_split_device(device)
-    if device == "vulkan":
-        _register_vulkan_device()
+    if device == "webgpu":
+        _register_webgpu_device()
     for name in THREAD_VARIABLES:
         os.environ.setdefault(name, "1")
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
@@ -614,8 +606,8 @@ def _split(
     try:
         import pymss
 
-        if device == "vulkan":
-            _allow_vulkan_in_separator_module()
+        if device == "webgpu":
+            _allow_webgpu_in_separator_module()
         pymss.download_model(model, model_dir=str(models_root()))
         notice()
         separator = pymss.MSSeparator.from_model_name(
@@ -636,13 +628,11 @@ def _split(
             results = separator.separate(mix, pbar=False)
         finally:
             separator.close()
-        if device == "vulkan":
-            try:
-                import torchvulkan
+            if device == "webgpu":
+                with contextlib.suppress(Exception):
+                    from torch_webgpu import webgpu
 
-                torchvulkan.empty_cache()
-            except Exception:
-                pass
+                    webgpu.empty_cache()
     finally:
         if device == "cpu":
             if previous_visible is None:
@@ -698,9 +688,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--model", help="separator from pymss's supported catalog; $NAMIOTO_SEPARATION_MODEL wins")
     parser.add_argument(
         "--device",
-        choices=("auto", "cpu", "cuda", "vulkan", "mlx"),
-        default="auto",
-        help="run on the CPU, a CUDA GPU, a Vulkan GPU (torchvulkan), or Apple Silicon MLX",
+        type=devices.canonical_key,
+        choices=DEVICE_FIELD.choices,
+        default=DEVICE_FIELD.default,
+        help=DEVICE_FIELD.tooltip,
     )
     parser.add_argument("--out", type=pathlib.Path, help="directory to write the stems into")
     return parser.parse_args(argv)

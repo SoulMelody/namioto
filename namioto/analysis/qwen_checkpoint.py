@@ -19,7 +19,7 @@ from namioto import net
 from namioto.utils import data_dir
 
 # both models come from the same package, so one sentence names what to install for either
-MISSING = "onnxruntime is not installed; run `pip install namioto[cpu]` (or namioto[cuda])"
+MISSING = "onnxruntime is not installed; install namioto[cpu], namioto[cuda] or namioto[webgpu]"
 
 
 @dataclass(frozen=True)

@@ -43,7 +43,7 @@ def analyse_pitch(
             import torch
             from astraf0 import AstraF0
         except ImportError as exc:
-            raise RuntimeError("AstraF0 requires namioto[cpu] or namioto[cuda]") from exc
+            raise RuntimeError("AstraF0 requires namioto[cpu], namioto[cuda] or namioto[webgpu]") from exc
 
         from namioto.analysis import devices
 

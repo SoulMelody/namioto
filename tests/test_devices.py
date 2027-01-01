@@ -3,8 +3,11 @@
 
 from __future__ import annotations
 
+import ctypes
+import os
 import sys
 import types
+from pathlib import Path
 
 import pytest
 
@@ -15,53 +18,90 @@ from namioto.analysis import devices
 def test_every_device_names_the_provider_it_runs_with() -> None:
     assert devices.providers("cpu") == ("CPUExecutionProvider",)
     assert devices.providers("cuda") == ("CUDAExecutionProvider", "CPUExecutionProvider")
-    assert devices.providers("vulkan") == ("WebGpuExecutionProvider", "CPUExecutionProvider")
+    assert devices.providers("webgpu") == ("WebGpuExecutionProvider", "CPUExecutionProvider")
     with pytest.raises(ValueError, match="unknown device"):
         devices.providers("gpu")
 
 
 def test_a_gpu_device_is_told_apart_from_the_cpu() -> None:
     assert tuple(device.key for device in devices.DEVICES if device.kind == "gpu") == devices.GPU_KEYS
-    assert devices.GPU_KEYS == ("cuda", "vulkan", "mlx")
+    assert devices.GPU_KEYS == ("cuda", "webgpu", "mlx")
     assert devices.get("cpu").kind == "cpu"
     assert devices.AUTO not in devices.KEYS
 
 
-def test_the_vulkan_device_drives_webgpu_for_onnx_and_torchvulkan_for_torch(monkeypatch) -> None:
-    assert devices.get("vulkan").kind == "gpu"
-    assert devices.get("vulkan").plugin == "onnxruntime_ep_webgpu"
-    assert devices.providers("vulkan") == ("WebGpuExecutionProvider", "CPUExecutionProvider")
-    assert "vulkan" in store.FIELD_SPECS[("devices", "gpu")].choices
-    assert "webgpu" not in store.FIELD_SPECS[("devices", "gpu")].choices
-    # the old setting value still reads as the merged device
-    assert devices.get("webgpu") is devices.get("vulkan")
+def test_webgpu_uses_both_the_onnx_plugin_and_torch_webgpu(monkeypatch) -> None:
+    entry = devices.get("webgpu")
+    assert entry.kind == "gpu" and entry.torch == "webgpu"
+    assert entry.label == entry.runtime == "WebGPU"
+    assert entry.plugin == "onnxruntime_ep_webgpu"
+    assert store.FIELD_SPECS[("devices", "gpu")].choices == ("", "cuda", "webgpu", "mlx")
+    assert devices.get("vulkan") is entry
 
     monkeypatch.setattr(devices, "installed", lambda: ("WebGpuExecutionProvider", "CPUExecutionProvider"))
-    module = types.ModuleType("torchvulkan")
-    module.is_available = lambda: True  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "torchvulkan", module)
-    assert devices.vulkan_available() is True
-    assert devices.available("vulkan") is True
-    assert devices.missing("vulkan") == ()
-    assert devices.torch_target("vulkan") == "vulkan"  # string only: torch.device() is never called on a fake
+    monkeypatch.setattr(devices, "_prepare_webgpu_runtime", lambda: None)
+    backend = types.SimpleNamespace(is_available=lambda: True)
+    monkeypatch.setitem(sys.modules, "torch_webgpu", types.SimpleNamespace(webgpu=backend))
+    assert devices.available("webgpu") is True
+    assert devices.missing("webgpu") == ()
+    assert devices.torch_target("webgpu") == devices.torch_target("vulkan") == "webgpu"
 
-    module.is_available = lambda: False  # type: ignore[attr-defined]
-    assert devices.available("vulkan") is False
-    assert devices.missing("vulkan") == ("torchvulkan",)
-    assert devices.torch_target("vulkan") == "cpu"
-    assert devices.torch_target("webgpu") == "cpu"  # legacy alias follows the same availability rule
+    backend.is_available = lambda: False
+    assert devices.available("webgpu") is False
+    assert devices.missing("webgpu") == ("torch-webgpu",)
+    assert devices.torch_target("webgpu") == devices.torch_target("vulkan") == "cpu"
 
-    # WebGPU plugin absent while torchvulkan works: ONNX has no WebGPU backend, so still unavailable
-    module.is_available = lambda: True  # type: ignore[attr-defined]
+    backend.is_available = lambda: True
     monkeypatch.setattr(devices, "installed", lambda: ("CPUExecutionProvider",))
-    assert devices.available("vulkan") is False
-    assert devices.missing("vulkan") == ("WebGpuExecutionProvider",)
+    assert devices.available("webgpu") is False
+    assert devices.missing("webgpu") == ("WebGpuExecutionProvider",)
+    assert devices.torch_target("webgpu") == "webgpu"
 
 
-def test_vulkan_availability_survives_a_broken_native_loader(monkeypatch) -> None:
-    monkeypatch.setitem(sys.modules, "torchvulkan", None)
-    assert devices.vulkan_available() is False
-    assert devices.torch_target("vulkan") == "cpu"
+def test_webgpu_availability_survives_missing_extension_or_driver(monkeypatch) -> None:
+    monkeypatch.setattr(devices, "_prepare_webgpu_runtime", lambda: None)
+    monkeypatch.setitem(sys.modules, "torch_webgpu", None)
+    assert devices.torch_target("webgpu") == "cpu"
+
+    def broken_loader():
+        raise OSError("missing driver")
+
+    monkeypatch.setattr(devices, "_prepare_webgpu_runtime", broken_loader)
+    assert devices.webgpu_available() is False
+
+
+@pytest.mark.parametrize(
+    ("backend", "has_vulkan", "expected"),
+    [(None, True, "vulkan"), (None, False, "d3d12"), ("d3d12", True, "d3d12"), ("vulkan", False, "vulkan")],
+)
+def test_windows_webgpu_preloads_driver_libraries_once(monkeypatch, tmp_path, backend, has_vulkan, expected) -> None:
+    system = tmp_path / "System32"
+    system.mkdir()
+    if has_vulkan:
+        (system / "vulkan-1.dll").touch()
+    monkeypatch.setattr(sys, "platform", "win32")
+    env = {"WINDIR": str(tmp_path)}
+    if backend:
+        env["TORCH_WEBGPU_BACKEND"] = backend
+    monkeypatch.setattr(os, "environ", env)
+    monkeypatch.setattr(devices, "_DLL_HANDLES", [])
+    monkeypatch.setattr(devices, "_DLL_PATHS", set())
+    monkeypatch.setattr(ctypes, "WinDLL", Path, raising=False)
+    devices._prepare_webgpu_runtime()
+    devices._prepare_webgpu_runtime()
+    assert os.environ["TORCH_WEBGPU_BACKEND"] == expected
+    libraries = (
+        ["vulkan-1.dll"] if expected == "vulkan" else ["DXGI.dll", "d3dcompiler_47.dll", "d3d12.dll", "D3D11.dll"]
+    )
+    loaded = devices._DLL_HANDLES
+    assert loaded == [system / name for name in libraries]
+
+
+def test_non_windows_webgpu_keeps_native_defaults(monkeypatch) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.delenv("TORCH_WEBGPU_BACKEND", raising=False)
+    devices._prepare_webgpu_runtime()
+    assert "TORCH_WEBGPU_BACKEND" not in os.environ
 
 
 def test_the_mlx_device_pairs_the_mlx_plugin_with_pytorch_mps(monkeypatch) -> None:
@@ -124,8 +164,8 @@ def test_availability_reads_what_the_runtime_was_built_with(monkeypatch) -> None
 
 
 def test_the_first_available_gpu_skips_what_is_not_there(monkeypatch) -> None:
-    monkeypatch.setattr(devices, "available", lambda key: key == "vulkan")
-    assert devices.first_available_gpu() == "vulkan"
+    monkeypatch.setattr(devices, "available", lambda key: key == "webgpu")
+    assert devices.first_available_gpu() == "webgpu"
 
     monkeypatch.setattr(devices, "available", lambda key: False)
     assert devices.first_available_gpu() == devices.GPU_KEYS[0]  # nothing to pick from, so the first
@@ -134,38 +174,41 @@ def test_the_first_available_gpu_skips_what_is_not_there(monkeypatch) -> None:
 def test_the_setting_names_the_gpu(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("NAMIOTO_SETTINGS", str(tmp_path / "settings.json"))
     saved = store.Settings()
-    store.set_value(saved, "devices", "gpu", "vulkan")
+    store.set_value(saved, "devices", "gpu", "webgpu")
     store.save(saved)
 
-    assert devices.configured_gpu() == "vulkan"
+    assert devices.configured_gpu() == "webgpu"
 
 
-def test_an_old_webgpu_setting_maps_to_vulkan(monkeypatch, tmp_path) -> None:
-    # a hand-written or older config file still names `webgpu`; `from_dict` coerces to auto, and
-    # `configured_gpu` itself also maps a raw `webgpu` value to `vulkan`
+def test_a_saved_vulkan_choice_migrates_before_validation(monkeypatch, tmp_path) -> None:
     settings_file = tmp_path / "settings.json"
-    settings_file.write_text('{"devices": {"gpu": "webgpu"}}', encoding="utf-8")
+    settings_file.write_text('{"devices": {"gpu": "vulkan", "power": "low-power"}}', encoding="utf-8")
     monkeypatch.setenv("NAMIOTO_SETTINGS", str(settings_file))
-    monkeypatch.setattr(devices, "available", lambda key: key == "vulkan")
-    assert devices.configured_gpu() in devices.GPU_KEYS
+    monkeypatch.setattr(devices, "available", lambda key: key == "cuda")
+    settings = store.load()
+    assert settings.devices.gpu == devices.configured_gpu() == "webgpu"
+    assert settings.devices.power == "low-power"
+    assert store.to_dict(settings)["devices"]["gpu"] == "webgpu"
+    assert store.from_dict({"devices": {"gpu": []}}).devices.gpu == devices.AUTO
 
-    monkeypatch.setattr(store, "load", lambda: store.Settings())  # replace with an explicit raw key below
-    settings = store.Settings()
-    settings.devices.gpu = "webgpu"
+    store.set_value(settings, "devices", "gpu", "vulkan")
+    assert settings.devices.gpu == "webgpu"
+    settings.devices.gpu = "vulkan"
+    assert store.to_dict(settings)["devices"]["gpu"] == "webgpu"
     monkeypatch.setattr(store, "load", lambda: settings)
-    assert devices.configured_gpu() == "vulkan"
+    assert devices.configured_gpu() == "webgpu"
 
 
 def test_an_auto_setting_takes_the_first_available_gpu(monkeypatch) -> None:
-    monkeypatch.setattr(devices, "available", lambda key: key == "vulkan")
-    assert devices.configured_gpu() == "vulkan"
+    monkeypatch.setattr(devices, "available", lambda key: key == "webgpu")
+    assert devices.configured_gpu() == "webgpu"
 
 
 def test_a_run_choice_resolves_through_the_setting(monkeypatch) -> None:
-    monkeypatch.setattr(devices, "configured_gpu", lambda: "vulkan")
+    monkeypatch.setattr(devices, "configured_gpu", lambda: "webgpu")
     monkeypatch.setattr(devices, "available", lambda key: True)
     assert devices.resolve("cpu") == "cpu"
-    assert devices.resolve("gpu") == "vulkan"
+    assert devices.resolve("gpu") == "webgpu"
 
 
 def test_the_webgpu_provider_is_told_which_gpu_to_prefer(monkeypatch, tmp_path) -> None:

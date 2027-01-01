@@ -84,7 +84,7 @@ SECTIONS: tuple[Section, ...] = (
                 "choice",
                 devices.POWER_PREFERENCES[0],
                 "GPU power",
-                "Which of the machine's GPUs the WebGPU backend runs on: the discrete one, or the "
+                "Which of the machine's GPUs the ONNX WebGPU provider runs on: the discrete one, or the "
                 "integrated one to save power",
                 choices=devices.POWER_PREFERENCES,
                 labels=devices.POWER_LABELS,
@@ -312,8 +312,14 @@ Settings = params.build(SECTIONS)
 FIELD_SPECS = Settings.__field_specs__
 
 get_value = params.get_value
-set_value = params.set_value
 clone = params.clone
+
+
+def set_value(model, section: str, name: str, value) -> None:
+    """Migrate old device names before the field's choice validation."""
+    if (section, name) == ("devices", "gpu") and isinstance(value, str):
+        value = devices.canonical_key(value)
+    params.set_value(model, section, name, value)
 
 
 def default_path() -> Path:
@@ -325,13 +331,15 @@ def default_path() -> Path:
 
 
 def to_dict(settings: Settings) -> dict:
-    return {
+    result: dict = {
         "version": VERSION,
         **{
             section.name: {item.name: getattr(getattr(settings, section.name), item.name) for item in section.fields}
             for section in SECTIONS
         },
     }
+    result["devices"]["gpu"] = devices.canonical_key(settings.devices.gpu)
+    return result
 
 
 def from_dict(data) -> Settings:
@@ -343,7 +351,7 @@ def from_dict(data) -> Settings:
         if isinstance(stored, dict):
             for item in section.fields:
                 if item.name in stored:
-                    setattr(getattr(settings, section.name), item.name, params.coerce(item, stored[item.name]))
+                    set_value(settings, section.name, item.name, stored[item.name])
     return settings
 
 

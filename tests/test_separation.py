@@ -22,6 +22,13 @@ from namioto.analysis import separation, transcription
 
 @pytest.fixture(autouse=True)
 def isolated_store(tmp_path, monkeypatch):
+    from namioto.analysis import devices
+
+    # No real GPU probe, including when separate() uses the default "auto".
+    monkeypatch.setattr(devices, "torch_target", lambda key: "cpu")
+    monkeypatch.setattr(devices, "available", lambda key: False)
+    monkeypatch.setattr(devices, "webgpu_available", lambda: False)
+    monkeypatch.setattr(separation, "mlx_separation_available", lambda: False)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     monkeypatch.delenv("NAMIOTO_SEPARATION_MODEL", raising=False)
     return tmp_path
@@ -360,31 +367,72 @@ def test_memory_failure_appends_page_file_guidance(monkeypatch, audio) -> None:
     assert not separation.is_memory_error("ValueError: unknown separation model")
 
 
-def test_vulkan_device_is_offered_in_parameters_and_cli() -> None:
+def test_webgpu_device_is_offered_in_parameters_and_cli(capsys) -> None:
     spec = next(f for f in separation.PARAMETERS if f.name == "device")
-    assert "vulkan" in spec.choices and spec.labels[spec.choices.index("vulkan")] == "Vulkan"
-    assert separation.parse_args(["song.wav", "--device", "vulkan"]).device == "vulkan"
+    assert "webgpu" in spec.choices and spec.labels[spec.choices.index("webgpu")] == "WebGPU"
+    assert "vulkan" not in spec.choices
+    for choice in ("webgpu", "vulkan"):
+        assert separation.parse_args(["song.wav", "--device", choice]).device == "webgpu"
+    with pytest.raises(SystemExit):
+        separation.parse_args(["--help"])
+    help_text = capsys.readouterr().out.lower()
+    assert "webgpu" in help_text and "vulkan" not in help_text
+
+
+def test_legacy_separation_device_survives_load_and_is_saved_as_webgpu(monkeypatch, tmp_path) -> None:
+    path = tmp_path / "separation.json"
+    monkeypatch.setattr(separation, "parameter_path", lambda: path)
+    path.write_text(json.dumps({"device": "vulkan", "enabled": True}), encoding="utf-8")
+    values = separation.load_parameters()
+    assert values["device"] == "webgpu" and values["enabled"] is True
+    assert json.loads(path.read_text(encoding="utf-8"))["device"] == "vulkan"
+    separation.save_parameters({"device": "vulkan"})
+    assert json.loads(path.read_text(encoding="utf-8"))["device"] == "webgpu"
+    assert separation.coerce_parameters({"device": []})["device"] == "auto"
+
+
+def test_load_parameters_reads_once_and_only_warns_on_unreadable_preferences(monkeypatch, tmp_path) -> None:
+    path = tmp_path / "separation.json"
+    monkeypatch.setattr(separation, "parameter_path", lambda: path)
+    assert separation.load_parameters() == separation.default_parameters()
+    path.write_text("{broken", encoding="utf-8")
+    reads = []
+    read_text = pathlib.Path.read_text
+
+    def count_reads(self, *args, **kwargs):
+        if self == path:
+            reads.append(self)
+        return read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(pathlib.Path, "read_text", count_reads)
+    with pytest.warns(UserWarning, match="could not be read .*defaults are in use"):
+        assert separation.load_parameters() == separation.default_parameters()
+    assert reads == [path]
 
 
 def test_resolve_split_device_picks_and_falls_back_sensibly(monkeypatch) -> None:
     from namioto.analysis import devices
 
-    monkeypatch.setattr(devices, "available", lambda key: key == "vulkan")
-    monkeypatch.setattr(devices, "torch_target", lambda key: "vulkan" if key == "vulkan" else "cpu")
-    assert separation.resolve_split_device("auto") == "vulkan"
-    assert separation.resolve_split_device("vulkan") == "vulkan"
+    # Separation runs on torch even without an ONNX execution provider.
+    monkeypatch.setattr(devices, "webgpu_available", lambda: True)
+    monkeypatch.setattr(devices, "torch_target", lambda key: "webgpu" if key == "webgpu" else "cpu")
+    assert separation.resolve_split_device("auto") == "webgpu"
+    assert separation.resolve_split_device("webgpu") == "webgpu"
+    assert separation.resolve_split_device("vulkan") == "webgpu"
 
-    monkeypatch.setattr(devices, "available", lambda key: key in ("cuda", "vulkan"))
+    monkeypatch.setattr(devices, "torch_target", lambda key: key)
     assert separation.resolve_split_device("auto") == "cuda"  # CUDA wins when both are up
+    assert separation.resolve_split_device("cuda") == "cuda"
 
-    monkeypatch.setattr(devices, "available", lambda key: False)
+    monkeypatch.setattr(devices, "webgpu_available", lambda: False)
     monkeypatch.setattr(devices, "torch_target", lambda key: "cpu")
     assert separation.resolve_split_device("auto") == "cpu"
+    assert separation.resolve_split_device("webgpu") == "cpu"
     assert separation.resolve_split_device("vulkan") == "cpu"
     assert separation.resolve_split_device("cpu") == "cpu"
 
 
-def test_vulkan_split_registers_the_pymss_profile_and_passes_device_to_mss_separator(monkeypatch, audio) -> None:
+def test_webgpu_split_registers_the_pymss_profile_and_passes_device_to_mss_separator(monkeypatch, audio) -> None:
     """Without importing real torch/pymss: a fake core-device table and fake pymss module verify wiring."""
     from dataclasses import dataclass
 
@@ -408,8 +456,8 @@ def test_vulkan_split_registers_the_pymss_profile_and_passes_device_to_mss_separ
     fake_core.ALIAS_TO_VENDOR = {"cpu": "cpu"}
     fake_core._DEVICE_TYPE_VENDOR = {"cpu": "cpu"}
     fake_core.clear_device_cache = lambda: cleared.append(True)
-    import pymss_core
-
+    pymss_core = types.ModuleType("pymss_core")
+    monkeypatch.setitem(sys.modules, "pymss_core", pymss_core)
     monkeypatch.setitem(sys.modules, "pymss_core.device", fake_core)
     monkeypatch.setattr(pymss_core, "device", fake_core, raising=False)
 
@@ -418,20 +466,35 @@ def test_vulkan_split_registers_the_pymss_profile_and_passes_device_to_mss_separ
     fake_pymss_sep._VENDOR_ALIASES = frozenset()
     fake_pymss_sep.SUPPORTED_DEVICES = ("auto", "cpu")
     monkeypatch.setitem(sys.modules, "pymss.separator", fake_pymss_sep)
+    monkeypatch.setattr(sys.modules["pymss"], "separator", fake_pymss_sep, raising=False)
+    cache_events = []
+    backend = types.SimpleNamespace(empty_cache=lambda: cache_events.append(seen.get("closed")))
+    monkeypatch.setitem(sys.modules, "torch_webgpu", types.SimpleNamespace(webgpu=backend))
 
     from namioto.analysis import devices
 
-    monkeypatch.setattr(devices, "torch_target", lambda key: "vulkan")
+    monkeypatch.setattr(devices, "torch_target", lambda key: "webgpu")
 
-    rate, stems = separation._split(str(audio), separation.MODELS[0], "vulkan", lambda: None, lambda *a: None)
+    rate, stems = separation._split(str(audio), separation.MODELS[0], "webgpu", lambda: None, lambda *a: None)
     assert rate == 44100 and stems
-    assert seen["kwargs"]["device"] == "vulkan"
-    assert fake_core._PROFILES["vulkan"].plugin == "torchvulkan"
-    assert fake_core._PROFILES["vulkan"].complex_fft is False and fake_core._PROFILES["vulkan"].amp is False
-    assert "vulkan" in fake_core.DEVICE_ALIASES
-    assert "vulkan" in fake_pymss_sep._VENDOR_ALIASES and "vulkan" in fake_pymss_sep.SUPPORTED_DEVICES
+    assert seen["kwargs"]["device"] == "webgpu"
+    assert fake_core._PROFILES["webgpu"] == FakeProfile(
+        "webgpu",
+        "webgpu",
+        plugin="torch_webgpu",
+        complex_fft=False,
+        amp=False,
+        channels_last=False,
+        window_on_device=False,
+        fft_result_check=False,
+        multi_device=False,
+    )
+    assert fake_core.ALIAS_TO_VENDOR["webgpu"] == fake_core._DEVICE_TYPE_VENDOR["webgpu"] == "webgpu"
+    assert "webgpu" in fake_pymss_sep._VENDOR_ALIASES and "webgpu" in fake_pymss_sep.SUPPORTED_DEVICES
+    assert cache_events == [True]
     # idempotent on a second call
-    assert separation._register_vulkan_device() is True and len(cleared) >= 2
+    assert separation._register_webgpu_device() is True and len(cleared) >= 2
+    assert fake_core.DEVICE_ALIASES.count("webgpu") == 1
 
 
 def test_mlx_separation_choice_and_auto_preference(monkeypatch) -> None:

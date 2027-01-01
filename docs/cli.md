@@ -74,8 +74,8 @@ uv run namioto-cli muscriptor
 
 MuScriptor keeps one part per instrument it hears, so its MIDI file has one track per part, each
 naming its General MIDI program. `--instrument` narrows what may be decoded; leaving it out keeps
-whatever the model hears. The command needs the `cpu` extra (or `cuda` on an NVIDIA GPU, or `vulkan`
-on a Vulkan GPU), because the package runs on torch rather than ONNX Runtime.
+whatever the model hears. MuScriptor uses PyTorch. Install the `cpu`, `cuda` or `webgpu` extra
+and select the GPU backend in Settings → Devices for `--device gpu`.
 
 | Size | Checkpoint |
 | --- | --- |
@@ -94,6 +94,7 @@ domestic mirror; accept the license on the model page first.
 uv run namioto-cli separate song.wav
 uv run namioto-cli separate song.wav --model voc_fv7.ckpt
 uv run namioto-cli separate song.wav --device cuda --out stems/
+uv run namioto-cli separate song.wav --device webgpu --out stems/
 ```
 
 `separate` splits a recording into the stems a transcription reads: the vocals a singing-voice run
@@ -104,10 +105,10 @@ into `~/.local/share/namioto/models/pymss` on Linux and are never shipped with t
 Without `--out` the stems are written to `~/.local/share/namioto/stems/<audio hash>/<model>` and
 recorded in a manifest, so a later transcription reuses them; `--out` writes plain wav files
 wherever it is told. `--model` or `$NAMIOTO_SEPARATION_MODEL` picks the separator, and `--device`
-takes `auto`, `cpu`, `cuda`, `vulkan` or `mlx` (`vulkan` runs pymss's torch models on torchvulkan and
-needs both the `separation` and `vulkan` extras, e.g. `uv sync --extra separation --extra vulkan`;
-`mlx` runs pymss's native `mlx_full` backend on Apple Silicon, where `separation` already pulls in
-`mlx`). `auto` chooses CUDA when available, else Vulkan, else Apple Silicon MLX, else CPU.
+takes `auto`, `cpu`, `cuda`, `webgpu` or `mlx`. The default `auto` tries CUDA, WebGPU, Apple Silicon
+MLX and CPU in that order. For WebGPU, install both extras with
+`uv sync --extra separation --extra webgpu`. Older commands using `--device vulkan` still select
+WebGPU. On Apple Silicon, `separation` includes MLX and `--device mlx` uses pymss's `mlx_full` backend.
 
 ## Align a vocal
 
@@ -122,7 +123,7 @@ global CTC pass; for Chinese and Cantonese its coarse word times then anchor a T
 refinement pass when torch is available (falling back to OmniaSR otherwise). A word the model could not
 place comes back as `null`.
 
-OmniaSR runs through ONNX Runtime from the `cpu`, `cuda` or `vulkan` extra; TiFA refinement runs on the PyTorch
+OmniaSR runs through ONNX Runtime from the `cpu`, `cuda` or `webgpu` extra; TiFA refinement runs on the PyTorch
 build included in those extras on supported platforms.
 Weights are fetched from the Hugging Face endpoint in Settings → Network on first use, or read from
 `--model DIR` (an OmniaSR CTC ONNX checkpoint directory holding `onnx/model.onnx` and `vocab.json`). See [development](development.md#alignment-weights).
@@ -133,24 +134,26 @@ The initial `uv sync --extra cpu` installs CPU ONNX Runtime. Alternatively:
 
 ```bash
 uv sync --extra cuda
-uv sync --extra vulkan
-# Source separation, on top of any of these:
-uv sync --extra separation
+uv sync --extra webgpu
+# Add source separation to a WebGPU setup
+uv sync --extra webgpu --extra separation
 ```
 
-The analysis extras in `pyproject.toml` are `cpu`, `cuda`, `vulkan` and `separation`. `cpu` includes
-plain `onnxruntime` plus torch and MuScriptor on supported platforms (on Apple Silicon it also includes
-the `onnxruntime-ep-mlx` plugin for the `MLX` device). `cuda` installs `onnxruntime-gpu`
-with torch and MuScriptor (CUDA requires the GPU runtime, CUDA 12 and cuDNN 9). `vulkan` is a
-self-contained Vulkan build: plain `onnxruntime` with the `onnxruntime-ep-webgpu` provider plugin
-(for the WebGPU ONNX backend) plus `torchvulkan` (which registers PyTorch's native `vulkan` device for
-MuScriptor, TiFA and AstraF0), on Windows x86_64, Linux x86_64 and macOS arm64. Both `cuda` and
-`vulkan` conflict with the CUDA build, so `cpu` and `vulkan` may share an environment while `cuda`
-selects its own. The editor's Settings → Devices chooses the backend used by `--device gpu`: the
-single `Vulkan` option drives both Vulkan paths at once — ONNX models on the WebGPU plugin EP (which
-runs on Vulkan) and PyTorch models (MuScriptor, TiFA, AstraF0) on torchvulkan. On Apple Silicon the
-`MLX` option likewise runs ONNX models on the `onnxruntime-ep-mlx` plugin and PyTorch models on
-Metal (`mps`). If a GPU provider or torchvulkan cannot be used, models fall back to CPU.
+The `cpu` extra installs plain `onnxruntime` plus PyTorch and MuScriptor on supported platforms.
+On Apple Silicon it also includes `onnxruntime-ep-mlx` for the **MLX** device, which uses Metal
+(`mps`) for PyTorch models. The `cuda` extra installs `onnxruntime-gpu` with PyTorch and MuScriptor
+and needs CUDA 12 and cuDNN 9. You can combine `cpu` and `webgpu` in one environment. Install
+`cuda` separately because it uses different builds of ONNX Runtime and PyTorch.
+
+For commands with `--device gpu`, choose **WebGPU** in Settings → Devices to run ONNX models
+through `onnxruntime-ep-webgpu` and PyTorch models (MuScriptor, TiFA and AstraF0) through
+`torch-webgpu`. The **GPU power** preference applies to the ONNX provider. If a GPU backend
+is unavailable, the model falls back to CPU.
+
+On Windows, PyTorch uses Vulkan when the system Vulkan loader is present and Direct3D 12
+otherwise. To override this choice, set `TORCH_WEBGPU_BACKEND` to `vulkan` or `d3d12` before
+starting the editor or CLI. Keep **WebGPU** selected for either backend. Existing settings
+that name `vulkan` also select WebGPU.
 
 Models are downloaded separately from this project's `models` release or GAME's release.
 They are not included in builds. Configure a GitHub mirror or proxy in Settings → Network

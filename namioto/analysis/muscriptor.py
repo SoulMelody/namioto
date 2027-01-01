@@ -165,7 +165,7 @@ def _whole(directory: pathlib.Path) -> pathlib.Path:
 
 
 def _torch_device(device: str):
-    """The torch device a run's resolved key names: cpu, cuda, vulkan or mps (unavailable GPUs use cpu)."""
+    """The torch device a run's resolved key names: cpu, cuda, webgpu or mps (unavailable GPUs use cpu)."""
     import torch
 
     return torch.device(devices.torch_target(device))
