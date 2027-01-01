@@ -4,7 +4,7 @@
 Uses OpenVPI's official `TIFA-1.0.zip` weights (`model.pt`, verified by archive and file
 SHA-256), loaded into OpenVPI's own PyTorch model (`inference/backend.py`, vendored
 byte-for-byte from `openvpi/TIFA` tag `v1.0.1` under `namioto/analysis/_tifa_official/`,
-MIT license included there). No third-party ONNX conversion and no VWA runtime needed.
+MIT license included there).
 
 G2P uses OpenVPI's official `g2pflow` package (`chinese-pinyin` / `yue-jyutping`), which
 maps rare Hanzi through pinyin/jyutping instead of a fixed character vocabulary, so

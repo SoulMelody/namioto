@@ -102,20 +102,23 @@ Third-party code and assets
 - Consequence: parts produced with those checkpoints are non-commercial. Accepting the license on
   each model page is a prerequisite for the download.
 
-### Qwen3-ASR (lyric recognition, ONNX conversion)
+### Qwen3-ASR (lyric recognition, GGUF via CrispASR)
 - Source model: Alibaba Qwen, https://huggingface.co/Qwen/Qwen3-ASR-0.6B and Qwen3-ASR-1.7B
-- ONNX conversion: subtitleking, https://huggingface.co/subtitleking/qwen3-asr-0.6b-onnx and
-  https://huggingface.co/subtitleking/qwen3-asr-1.7b-onnx
-- License: Apache-2.0 (both Qwen's checkpoints and the ONNX conversions). Preprocessing and
-  post-processing rules in `namioto/analysis/qwen_onnx.py` follow Qwen's Apache-2.0 `qwen_asr`
-  inference code, reimplemented on `onnxruntime` and `tokenizers` (Apache-2.0).
+- GGUF conversion (merged text + audio encoder): cstr, https://huggingface.co/cstr/qwen3-asr-0.6b-GGUF
+  and https://huggingface.co/cstr/qwen3-asr-1.7b-GGUF (Q4_K / Q8_0 single-file GGUFs)
+- Inference runtime: CrispASR (`crispasr` Python package pinned at 0.8.61, MIT license,
+  https://github.com/CrispStrobe/CrispASR), loaded in the recognition worker process. CPU uses the
+  native library bundled in the PyPI wheel; optional `GPU (Vulkan)` mode fetches the matching official
+  `0.8.61+vulkan` wheel (SHA-256 verified) from GitHub Releases into
+  `platformdirs.user_data_dir("namioto")/crispasr-runtime/` and passes its library via `lib_path`.
+- License: Apache-2.0 (Qwen's checkpoints and the GGUF conversions); CrispASR engine MIT. Output
+  cleanup in `namioto/analysis/qwen_asr.py` follows Qwen's Apache-2.0 `qwen_asr` inference code.
 - Used only for hearing a lyric from audio before it is corrected and mapped onto notes. Neither
-  the `qwen_asr` PyPI package nor `torch` is needed, so none of its `gradio`/`flask` dependencies are
-  installed; recognition itself never imports `torch` (TiFA's PyTorch aligner and the MuScriptor /
-  separation extras use `torch` separately).
+  `onnxruntime` nor `torch` is needed for recognition (TiFA's PyTorch aligner, OmniaSR alignment and
+  the separation/MuScriptor extras use their own runtimes separately).
 - The weights are not redistributed here: the pinned revisions are fetched on first use from the
   Hugging Face endpoint in Settings → Network into
-  `platformdirs.user_data_dir("namioto")/models/qwen3-asr-{0.6b,1.7b}-onnx`.
+  `platformdirs.user_data_dir("namioto")/models/qwen3-asr-*-crispasr-gguf`.
 
 ### OmniaSR CTC-300M forced aligner
 - Upstream: Meta Omnilingual ASR `omniASR_CTC_300M_v2`, converted to `Wav2Vec2ForCTC` and ONNX by SajayR /
@@ -135,8 +138,7 @@ Third-party code and assets
 - Code license: MIT (copyright Team OpenVPI). `namioto/analysis/_tifa_official/` vendors the minimal
   pure-PyTorch inference files from `openvpi/TIFA` tag `v1.0.1` unmodified (model definition,
   `inference/backend.py`, config schema, vocabulary, mel front end, path traversal and Levenshtein
-  scoring); its MIT `LICENSE` is kept in that directory and shipped alongside them. No VWA runtime
-  or third-party ONNX conversion is used. `namioto/analysis/tifa_fa.py` is Namioto's own wrapper.
+  scoring); its MIT `LICENSE` is kept in that directory and shipped alongside them.  `namioto/analysis/tifa_fa.py` is Namioto's own wrapper.
 - Weights license: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
   (CC BY-NC-SA 4.0) — NOT AGPL-3.0. The weights are not redistributed here: on first Chinese or
   Cantonese alignment `TIFA-1.0.zip` (~151 MB) is downloaded from OpenVPI's official GitHub release,

@@ -228,11 +228,17 @@ def test_the_child_reports_a_missing_runtime(tmp_path, monkeypatch) -> None:
     assert messages[-1][0] == "error"
 
 
+def _fake_asr_session():
+    from types import SimpleNamespace
+
+    return SimpleNamespace(close=lambda: None)
+
+
 def test_the_recognition_child_reports_the_text_it_heard(tmp_path, monkeypatch) -> None:
     audio = tmp_path / "song.wav"
     soundfile.write(audio, np.zeros(16000, dtype=np.float32), 16000)
     monkeypatch.setattr(qwen_asr, "resolve_model", lambda *args, **kwargs: tmp_path)
-    monkeypatch.setattr(qwen_asr, "load", lambda folder, device="cpu": object())
+    monkeypatch.setattr(qwen_asr, "load", lambda folder, backend="cpu", **kwargs: _fake_asr_session())
     calls: list = []
 
     def fake_recognize(model, path, language=""):
@@ -252,7 +258,7 @@ def test_the_recognition_child_reports_the_text_it_heard(tmp_path, monkeypatch) 
 def test_the_recognition_child_reports_a_missing_runtime(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(qwen_asr, "resolve_model", lambda *args, **kwargs: tmp_path)
 
-    def missing(folder, device="cpu"):
+    def missing(folder, backend="cpu", **kwargs):
         raise ModuleNotFoundError(qwen_asr.MISSING)
 
     monkeypatch.setattr(qwen_asr, "load", missing)
@@ -265,18 +271,24 @@ def test_the_recognition_child_reports_a_missing_runtime(tmp_path, monkeypatch) 
     assert messages[-1][0] == "error"
 
 
-def test_the_recognition_child_uses_the_chosen_asr_model_size(tmp_path, monkeypatch) -> None:
+def test_the_recognition_child_uses_the_chosen_asr_model_size_and_backend(tmp_path, monkeypatch) -> None:
     audio = tmp_path / "song.wav"
     soundfile.write(audio, np.zeros(16000, dtype=np.float32), 16000)
     sizes: list[str] = []
+    backends: list[str] = []
     monkeypatch.setattr(qwen_asr, "resolve_model", lambda *args, size="0.6B", **kwargs: sizes.append(size) or tmp_path)
-    monkeypatch.setattr(qwen_asr, "load", lambda folder, device="cpu": object())
+
+    def fake_load(folder, backend="cpu", **kwargs):
+        backends.append(backend)
+        return _fake_asr_session()
+
+    monkeypatch.setattr(qwen_asr, "load", fake_load)
     monkeypatch.setattr(qwen_asr, "recognize", lambda model, path, language="": "歌詞")
     channel: queue.Queue = queue.Queue()
 
-    alignment.recognize(str(audio), {"asr_model": "1.7B"}, channel)
+    alignment.recognize(str(audio), {"asr_model": "1.7B", "asr_backend": "vulkan"}, channel)
 
     messages = drain(channel)
-    assert sizes == ["1.7B"]
-    assert ("log", f"{qwen_asr.checkpoint('1.7B').repo}, auto") in messages
+    assert sizes == ["1.7B"] and backends == ["vulkan"]
+    assert ("log", f"{qwen_asr.checkpoint('1.7B').repo} (CrispASR vulkan), auto") in messages
     assert messages[-1] == ("done", "歌詞")

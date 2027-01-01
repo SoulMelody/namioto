@@ -72,8 +72,7 @@ Alignment picks its backend from the **Language** parameter (`namioto/analysis/a
   the whole file gives rough per-word times (the OmniaSR ONNX session is freed before TiFA loads), then
   **OpenVPI TiFA 1.0 official PyTorch** (`namioto/analysis/tifa_fa.py`) refines them. TiFA runs OpenVPI's
   own inference model (`inference/backend.py` and its supporting modules vendored byte-for-byte under
-  `namioto/analysis/_tifa_official/`, MIT `LICENSE` included; no VWA runtime and no third-party ONNX
-  conversion). G2P uses OpenVPI's `g2pflow` (`chinese-pinyin` / `yue-jyutping`) so rare Hanzi such as
+  `namioto/analysis/_tifa_official/`, MIT `LICENSE` included). G2P uses OpenVPI's `g2pflow` (`chinese-pinyin` / `yue-jyutping`) so rare Hanzi such as
   `嶙峋` are mapped through pronunciation rather than dropped by a character vocabulary. TiFA is an
   utterance-level aligner and compresses surplus words into instrumental passages if given text outside
   the window's sung range, so each TiFA window refines a disjoint core group of words (~12 s of coarse
@@ -97,11 +96,17 @@ Aligned word times are matched monotonically (maximum overlap) onto the existing
 ## Recognition weights
 
 The recognizer behind **Recognize lyrics** is chosen with the **Recognition model** dropdown
-(`0.6B` or `1.7B`) and runs on the same `onnxruntime` backend: `namioto.analysis.qwen_asr` fetches
-`subtitleking/qwen3-asr-0.6b-onnx` or `subtitleking/qwen3-asr-1.7b-onnx` (about 0.9 GB / 1.9 GB) through
-the same endpoint into `<data dir>/namioto/models/qwen3-asr-{0.6b,1.7b}-onnx`. The two folders are
-independent, so switching sizes never re-downloads the other one. A recognized text is not cached: it
-lands in the window's box where it is corrected before it is mapped onto notes.
+(`0.6B` / `1.7B` in Q4_K or Q8_0, single-file merged GGUFs from `cstr/qwen3-asr-*-GGUF` pinned by
+revision and LFS SHA-256) and runs in-process via **CrispASR** (`crispasr==0.8.61`, ctypes binding to
+ggml) inside the recognition worker process. It is **independent** of the global inference device:
+the **Recognition backend** dropdown (`CPU` or `GPU (Vulkan)`) selects the engine library. `CPU` uses
+the native `libcrispasr` bundled in PyPI's standard CPU wheel (no extra download). `GPU (Vulkan)`
+downloads the official `0.8.61+vulkan` wheel (SHA-256 verified, through the GitHub mirror in Settings)
+into `<data dir>/namioto/crispasr-runtime/` and loads its `crispasr.dll` / `libcrispasr.so` via
+`Session(lib_path=...)`; `CRISPASR_LIB_PATH` overrides that library path. With multiple GPUs,
+`GGML_VK_VISIBLE_DEVICES` selects which Vulkan device index to expose. `NAMIOTO_ASR_THREADS` overrides
+CPU thread count. A recognized text is not cached: it lands in the window's box where it is corrected
+before it is mapped onto notes.
 
 ### GitHub Actions and releases
 

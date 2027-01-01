@@ -133,11 +133,17 @@ def test_download_file_sends_token_only_to_primary_and_falls_back(tmp_path, monk
     assert seen[-1][1] is None and "modelscope.cn" in seen[-1][0]
 
 
-def test_qwen_install_fetches_missing_files_one_by_one(tmp_path, monkeypatch) -> None:
-    from namioto.analysis import qwen_checkpoint
-    from namioto.analysis.qwen_asr import CHECKPOINT
+def test_checkpoint_install_fetches_missing_files_one_by_one(tmp_path, monkeypatch) -> None:
+    from namioto.analysis import hf_checkpoint
 
-    monkeypatch.setattr(qwen_checkpoint.Checkpoint, "model_dir", lambda self: tmp_path)
+    spec = hf_checkpoint.Checkpoint(
+        repo="org/nonmodelscope",
+        revision="rev1",
+        files=("config.json", "model.bin"),
+        directory="nonmodelscope",
+        modelscope_fallback=False,
+    )
+    monkeypatch.setattr(hf_checkpoint.Checkpoint, "model_dir", lambda self: tmp_path)
     calls = []
 
     def fake_download(url, target, **kwargs):
@@ -146,13 +152,12 @@ def test_qwen_install_fetches_missing_files_one_by_one(tmp_path, monkeypatch) ->
         target.write_bytes(b"x")
         return target
 
-    monkeypatch.setattr(qwen_checkpoint.net, "download_file", fake_download)
-    monkeypatch.setattr(qwen_checkpoint.net, "opener", lambda: None)
-    first = CHECKPOINT.files[0]
-    (tmp_path / first).write_bytes(b"already")
+    monkeypatch.setattr(hf_checkpoint.net, "download_file", fake_download)
+    monkeypatch.setattr(hf_checkpoint.net, "opener", lambda: None)
+    (tmp_path / spec.files[0]).write_bytes(b"already")
 
-    folder = CHECKPOINT.install()
+    folder = spec.install()
     assert folder == tmp_path
-    assert [name for _, _, name in calls] == list(CHECKPOINT.files[1:])
-    # the third-party subtitleking mirrors are not hosted on ModelScope, so no dead fallback URL
+    assert [name for _, _, name in calls] == list(spec.files[1:])
+    # modelscope_fallback=False repositories are not hosted on ModelScope, so no dead fallback URL
     assert all(fb is None for _, fb, _ in calls)

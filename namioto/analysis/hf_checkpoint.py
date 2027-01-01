@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""A Qwen checkpoint in the data directory: where it is filed, and how a first use fetches it.
+"""A Hugging Face checkpoint in the data directory: where it is filed, and how a first use fetches it.
 
-Both models this program asks Qwen for are one pinned snapshot of a few files, fetched on demand
-from the Hugging Face endpoint the network settings name. What differs is only the repository, the
-revision and the file names, so those are a `Checkpoint` and the rest is here once.
+A pinned snapshot of a few files, fetched on demand from the Hugging Face endpoint the network settings
+name. Repository, revision and file names differ per `Checkpoint`; subclasses such as
+`qwen_asr.GGUFWeights` can override `install` to pin byte sizes and SHA-256 hashes.
 
 Qt-free on purpose, and free of `huggingface_hub` until `install` runs: importing this module never
 pulls a downloader into the editor's startup path.
@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from namioto import net
 from namioto.utils import data_dir
 
-# both models come from the same package, so one sentence names what to install for either
+# sentence OmniaSR alignment reports when its ONNX Runtime dependency is absent
 MISSING = "onnxruntime is not installed; install namioto[cpu], namioto[cuda] or namioto[webgpu]"
 
 
@@ -27,7 +27,7 @@ class Checkpoint:
     """One Hugging Face work: the repository to ask, the revision to pin, and the files read.
 
     `directory` is the name it is filed under inside the data root's `models/`, so two works never
-    share a folder; `files` is what `from_pretrained` reads, and a directory is a whole copy only
+    share a folder; `files` are the relative paths it holds, and a directory is a whole copy only
     when every one of them is there, because a half-fetched snapshot is the usual mistake.
     """
 

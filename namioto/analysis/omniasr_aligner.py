@@ -28,8 +28,8 @@ from typing import NamedTuple
 
 import numpy as np
 
-from namioto.analysis.qwen_checkpoint import MISSING as MISSING
-from namioto.analysis.qwen_checkpoint import Checkpoint
+from namioto.analysis.hf_checkpoint import MISSING as MISSING
+from namioto.analysis.hf_checkpoint import Checkpoint
 
 CHECKPOINT = Checkpoint(
     repo="SajayR/omniasr-ctc-300m-forced-aligner",

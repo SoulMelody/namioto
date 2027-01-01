@@ -79,17 +79,28 @@ PARAMETERS: tuple[Field, ...] = (
         "choice",
         "0.6B",
         "Recognition model",
-        "Qwen3-ASR model and precision for lyric recognition; default Q4 runs on CPU, "
-        "larger Younicorn variants target GPUs",
+        "Qwen3-ASR GGUF model and precision for lyric recognition, run through CrispASR (ggml); "
+        "Q4_K is the compact default",
         choices=qwen_asr.ASR_MODELS,
         labels=qwen_asr.ASR_MODEL_LABELS,
+    ),
+    Field(
+        "asr_backend",
+        "choice",
+        "cpu",
+        "Recognition backend",
+        "Run lyric recognition on CPU (built in) or Vulkan GPU (fetched on first use); "
+        "independent of the alignment Device below",
+        choices=qwen_asr.ASR_BACKENDS,
+        labels=qwen_asr.ASR_BACKEND_LABELS,
     ),
     Field(
         "device",
         "choice",
         "cpu",
         "Device",
-        "Run on the CPU, or on the GPU device chosen in Settings (the ONNX models run on CPU or GPU)",
+        "Run alignment (OmniaSR/TiFA) on the CPU or the GPU device chosen in Settings; "
+        "lyric recognition uses its own backend",
         choices=devices.RUN_CHOICES,
         labels=devices.RUN_LABELS,
     ),
@@ -167,7 +178,7 @@ def run_key(path: Any, words: Sequence[str], parameters: Any) -> str:
         "parameters": {
             item.name: values[item.name]
             for item in PARAMETERS
-            if item.name not in ("quantize", "model_dir", "asr_language", "asr_model")
+            if item.name not in ("quantize", "model_dir", "asr_language", "asr_model", "asr_backend")
         },
     }
     return hashlib.sha1(json.dumps(identity, sort_keys=True).encode("utf-8")).hexdigest()
@@ -346,23 +357,31 @@ def recognize(path: str, parameters: dict, channel) -> None:
     """Recognize the lyric in a spawned process and report text or a traceback through `channel`."""
     values = coerce_parameters(parameters)
     try:
+        model = None
         try:
             spec = qwen_asr.checkpoint(values["asr_model"])
-            channel.put(("log", f"{spec.repo}, {values['asr_language'] or 'auto'}"))
+            backend = values["asr_backend"]
+            channel.put(("log", f"{spec.repo} (CrispASR {backend}), {values['asr_language'] or 'auto'}"))
             folder = qwen_asr.resolve_model(
                 size=values["asr_model"],
                 progress=lambda done, total: channel.put(("progress", "weights", done, total)),
             )
             channel.put(("log", f"weights at {folder}"))
-            model = qwen_asr.load(folder, device=devices.resolve(values["device"]))
+            model = qwen_asr.load(
+                folder,
+                backend=backend,
+                progress=lambda done, total: channel.put(("progress", "runtime", done, total)),
+            )
             channel.put(("progress", "recognizing", 0, 0))
             text = qwen_asr.recognize(model, path, values["asr_language"])
             channel.put(("log", f"{len(text)} characters recognized"))
             channel.put(("done", text))
         except ModuleNotFoundError:
-            # the traceback alone would not say what to do, so the window gets the sentence first
             channel.put(("log", qwen_asr.MISSING))
             raise
+        finally:
+            if model is not None:
+                model.close()
     except Exception:  # the child must report a crash rather than take the queue down with it
         channel.put(("error", traceback.format_exc()))
 

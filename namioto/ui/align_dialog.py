@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from namioto import lyrics as words
-from namioto.analysis import alignment, omniasr_aligner, qwen_asr, separation
+from namioto.analysis import alignment, omniasr_aligner, separation
 from namioto.i18n import tr
 from namioto.params import Field
 from namioto.ui.form import add_row, field_editor
@@ -88,8 +88,8 @@ def start_recognition(audio: str, parameters: dict):
 
 
 def has_runtime() -> bool:
-    """Whether this environment can run the ONNX models at all; the child says so if it cannot."""
-    return importlib.util.find_spec("onnxruntime") is not None and importlib.util.find_spec("tokenizers") is not None
+    """Whether this environment has onnxruntime for OmniaSR alignment (recognition uses CrispASR)."""
+    return importlib.util.find_spec("onnxruntime") is not None
 
 
 class AlignDialog(QDialog):
@@ -335,9 +335,6 @@ class AlignDialog(QDialog):
     def _launch_recognition(self) -> None:
         """The optional first stage: what the model hears, into the text box for the user to fix."""
         self._stage = RECOGNITION
-        if not has_runtime():
-            self._fail(tr(qwen_asr.MISSING))
-            return
         self._spans = []
         self._settled = False
         self.progress.setRange(0, 1)
@@ -404,7 +401,11 @@ class AlignDialog(QDialog):
         if kind == "log":
             self._log_line(message[1])
         elif kind == "progress":
-            self._show_progress(*message[1:])
+            if message[1] == "runtime":
+                self.progress_label.setText(tr("Downloading the recognition GPU backend …"))
+                self.progress.setRange(0, 0)
+            else:
+                self._show_progress(*message[1:])
         elif kind == "done":
             if self._stage == RECOGNITION:
                 text = str(message[1])
