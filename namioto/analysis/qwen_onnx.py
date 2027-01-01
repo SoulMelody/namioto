@@ -116,8 +116,20 @@ def _compiled_tokenizer(tokenizer):
     return tokenizer
 
 
+def session_device(device: str) -> str:
+    """The runtime device for the Q4 autoregressive ASR stack.
+
+    DirectML (onnxruntime-windowsml) mispredicts the `decoder_model_merged_q4` numerics badly enough
+    (logit cosine similarity ~0.95 against CPU) to derail greedy decoding into gibberish, and mixing
+    DirectML encoder sessions with CPU decoder sessions is unstable. Run the whole model on CPU there;
+    GAME and other non-quantized ONNX graphs still use DirectML.
+    """
+    return "cpu" if device == "directml" else device
+
+
 def open_model(directory: str | pathlib.Path, device: str, required_files: tuple[str, ...]) -> OnnxQwenModel:
     """Open the three ORT sessions for `device` (a `devices` key such as `cpu`, `cuda`, `webgpu`)."""
+    device = session_device(device)
     try:
         import onnxruntime  # noqa: F401
         from tokenizers import Tokenizer

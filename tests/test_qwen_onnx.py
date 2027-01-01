@@ -28,6 +28,13 @@ def test_clean_asr_text_handles_tags_and_empty_audio() -> None:
     assert qwen_onnx.clean_asr_text("きみ" + "あ" * 25, "Japanese") == "きみあ"
 
 
+def test_qwen_onnx_runs_on_cpu_instead_of_directml() -> None:
+    assert qwen_onnx.session_device("directml") == "cpu"
+    assert qwen_onnx.session_device("cpu") == "cpu"
+    assert qwen_onnx.session_device("webgpu") == "webgpu"
+    assert qwen_onnx.session_device("cuda") == "cuda"
+
+
 def test_tokenizer_adapter_supports_both_compiled_and_legacy_tokenizers() -> None:
     legacy = SimpleNamespace(
         encode=lambda text, add_special_tokens=False: SimpleNamespace(ids=[1, 2]),
