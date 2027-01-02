@@ -208,7 +208,7 @@ def _track(part: Part, tempo: float, grid: tuple[float, int] | None, conductor: 
     if part.program:
         track_data += _vlq(0) + bytes([0xC0, part.program & 0x7F])
     last_time = 0
-    for onset, oset, pitch in part.notes:
+    for onset, oset, pitch in sorted(part.notes, key=lambda note: (note[0], note[1])):
         if grid is not None:
             seconds, ticks = grid
             onset_ticks = round(onset / seconds) * ticks
@@ -221,12 +221,13 @@ def _track(part: Part, tempo: float, grid: tuple[float, int] | None, conductor: 
             continue
         track_data += _vlq(onset_ticks - last_time) + bytes([0x90, midi_pitch, 100])
         track_data += _vlq(offset_ticks - onset_ticks) + bytes([0x80, midi_pitch, 64])
-        last_time = offset_ticks
+        last_time = max(last_time, offset_ticks)
     track_data += _vlq(0) + bytes([0xFF, 0x2F, 0x00])
     return bytes([0x4D, 0x54, 0x72, 0x6B]) + len(track_data).to_bytes(4, "big") + bytes(track_data)
 
 
 def _vlq(value: int) -> bytes:
+    value = max(0, int(value))
     out = bytearray([value & 0x7F])
     value >>= 7
     while value:

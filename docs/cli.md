@@ -78,19 +78,23 @@ uv run namioto-cli muscriptor
 
 MuScriptor keeps one part per instrument it hears, so its MIDI file has one track per part, each
 naming its General MIDI program. `--instrument` narrows what may be decoded; leaving it out keeps
-whatever the model hears. MuScriptor uses PyTorch. Install the `cpu`, `cuda` or `webgpu` extra
-and select the GPU backend in Settings → Devices for `--device gpu`.
+whatever the model hears. MuScriptor runs on the prebuilt `audiocpp_cli` from
+[audio.cpp](https://github.com/0xShug0/audio.cpp) (downloaded on first use into `audio-cpp/` under the
+data directory, SHA-256 verified, or pointed to with `NAMIOTO_AUDIOCPP_BIN`), reading F32 GGUF weights
+over audio.cpp's `muscriptor` family. On Windows and Linux x64 non-CPU runs use Vulkan (NVIDIA, AMD and
+Intel GPUs); Apple Silicon uses Metal. Neither PyTorch nor the `muscriptor` package is needed.
 
-| Size | Checkpoint |
+| Size | GGUF file |
 | --- | --- |
-| small | 412 MB |
-| medium | 1.2 GB |
-| large | 5.5 GB |
+| small | 412 MB (`muscriptor-small-f32.gguf`) |
+| medium | 1.2 GB (`muscriptor-medium-f32.gguf`) |
+| large | 5.5 GB (`muscriptor-large-f32.gguf`) |
 
 Checkpoints are cached under `~/.local/share/namioto/models/muscriptor/<size>` on Linux.
-`--model DIR` or `$NAMIOTO_MUSCRIPTOR_MODEL` selects an existing directory instead. They are
-gated and fetched from the Hugging Face endpoint in Settings → Network, which defaults to the
-domestic mirror; accept the license on the model page first.
+`--model DIR` (a directory holding the `.gguf` or a `.gguf` file itself) or `$NAMIOTO_MUSCRIPTOR_MODEL`
+selects an existing copy instead. Weights are fetched non-gated from `audio-cpp/audio.cpp-gguf` at a
+pinned revision (SHA-256 verified) through the Hugging Face endpoint in Settings → Network, which
+defaults to the domestic mirror. The weights carry MuScriptor's CC BY-NC 4.0 license.
 
 ## Separate the source
 
@@ -144,14 +148,15 @@ uv sync --extra intel
 uv sync --extra webgpu --extra separation
 ```
 
-The `cpu` extra installs plain `onnxruntime` plus PyTorch and MuScriptor on supported platforms.
+The `cpu` extra installs plain `onnxruntime` plus PyTorch on supported platforms (for OmniaSR
+alignment, TiFA and AstraF0; MuScriptor itself runs on audio.cpp without it).
 On Apple Silicon it also includes `onnxruntime-ep-mlx` for the **MLX** device, which uses Metal
-(`mps`) for PyTorch models. The `cuda` extra installs `onnxruntime-gpu` with PyTorch and MuScriptor
+(`mps`) for PyTorch models. The `cuda` extra installs `onnxruntime-gpu` with PyTorch
 and needs CUDA 12 and cuDNN 9. You can combine `cpu` and `webgpu` in one environment. Install
 `cuda` separately because it uses different builds of ONNX Runtime and PyTorch.
 
 For commands with `--device gpu`, choose **WebGPU** in Settings → Devices to run ONNX models
-through `onnxruntime-ep-webgpu` and PyTorch models (MuScriptor, TiFA and AstraF0) through
+through `onnxruntime-ep-webgpu` and PyTorch models (TiFA and AstraF0) through
 `torch-webgpu`. The **GPU power** preference applies to the ONNX provider. If a GPU backend
 is unavailable, the model falls back to CPU.
 

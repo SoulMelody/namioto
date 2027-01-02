@@ -5,8 +5,6 @@ from __future__ import annotations
 
 import queue
 import sys
-from contextlib import nullcontext
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -46,30 +44,39 @@ def test_game_analyzes_only_requested_samples_and_returns_song_time(recording, m
 
 
 def test_muscriptor_reads_clip_in_memory_and_clamps_each_part(recording, monkeypatch):
-    class End:
-        def __init__(self, name, pitch, start, end):
-            self.start_event = SimpleNamespace(instrument=name, pitch=pitch, start_time=start)
-            self.end_time = end
+    events = [
+        {"type": "start", "pitch": 60, "start_time": -0.03, "index": 0, "instrument": "violin"},
+        {"type": "end", "end_time": 0.5, "start_event_index": 0},
+        {"type": "start", "pitch": 48, "start_time": 0.25, "index": 1, "instrument": "cello"},
+        {"type": "end", "end_time": 2.0, "start_event_index": 1},
+        {"type": "start", "pitch": 55, "start_time": 1.25, "index": 2, "instrument": "cello"},
+        {"type": "end", "end_time": 1.5, "start_event_index": 2},
+    ]
+    seen_audio = []
+    model = muscriptor.AudioCppModel(
+        binary=muscriptor.pathlib.Path("cli"),
+        model_path=muscriptor.pathlib.Path("m.gguf"),
+        backend="cpu",
+    )
 
-    class Model:
-        def transcribe(self, audio, **kw):
-            samples, sr = audio
-            assert sr == 16000 and samples.size == 12000
-            assert np.allclose(samples, 0.25)
-            yield End("violin", 60, -0.03, 0.5)
-            yield End("cello", 48, 0.25, 2.0)
-            yield End("cello", 55, 1.25, 1.5)
+    def fake_run(m, audio, instruments):
+        seen_audio.append(audio)
+        import soundfile as sf
 
-    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(from_numpy=lambda x: x, inference_mode=nullcontext))
-    events = SimpleNamespace(NoteStartEvent=type("Start", (), {}), NoteEndEvent=End, ProgressEvent=type("Step", (), {}))
-    monkeypatch.setitem(sys.modules, "muscriptor.events", events)
+        samples, rate = sf.read(str(audio), dtype="float32")
+        assert rate == 16000 and samples.size == 12000
+        assert np.allclose(samples, 0.25)
+        return events
+
+    monkeypatch.setattr(muscriptor, "_run_audiocpp", fake_run)
     monkeypatch.setattr(muscriptor, "resolve_model", lambda **kw: "model")
-    monkeypatch.setattr(muscriptor, "load", lambda *a, **kw: Model())
+    monkeypatch.setattr(muscriptor, "load", lambda *a, **kw: model)
     messages = queue.Queue()
     transcription.transcribe(str(recording), {"engine": "muscriptor"}, messages, time_range=(1.25, 2))
     high, low = (1.25, 1.75, 60), (1.5, 2, 48)
     result = list(messages.queue)[-1]
     assert result == ("done", [high, low], [("violin", 40, [high]), ("cello", 42, [low])]), result
+    assert seen_audio and str(seen_audio[0]).endswith("excerpt.wav")
 
 
 def test_excerpt_has_its_own_cache_and_is_never_a_preference(recording):

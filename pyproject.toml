@@ -39,18 +39,15 @@ cuda = [
   "torch ; sys_platform != 'darwin'",
   "torchaudio ; sys_platform != 'darwin'",
   "astraf0==0.1.0 ; sys_platform != 'darwin'",
-  "muscriptor==0.4.0 ; sys_platform != 'darwin'",
 ]
-# muscriptor 0.4.0 pins numpy<2 on Intel macOS, which librosa cannot accept, and no current torch
-# wheel is published for that platform either. Apple Silicon keeps the CPU build.
 # onnxruntime in these extras serves OmniaSR alignment and GAME; Qwen ASR runs on crispasr (core).
+# MuScriptor runs on audio.cpp's prebuilt CLI and GGUF weights, so no muscriptor package is needed.
 cpu = [
   "onnxruntime>=1.32.0",
   "onnxruntime-ep-mlx ; sys_platform == 'darwin' and platform_machine == 'arm64'",
   "torch ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
   "torchaudio ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
   "astraf0==0.1.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
-  "muscriptor==0.4.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
 ]
 # WebGPU uses the ONNX Runtime plugin and torch-webgpu with CPU torch wheels. The PyTorch
 # extension ships for Windows AMD64, Linux x86_64 and macOS (universal2).
@@ -61,7 +58,6 @@ webgpu = [
   "torch ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
   "torchaudio ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
   "astraf0==0.1.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
-  "muscriptor==0.4.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
 ]
 # Windows GPU inference: onnxruntime-windowsml's built-in DirectML EP runs ONNX models without the
 # Dawn shader compiler, while torch-webgpu runs PyTorch models on WebGPU. It does not bundle the
@@ -72,7 +68,6 @@ directml = [
   "torch ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
   "torchaudio ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
   "astraf0==0.1.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
-  "muscriptor==0.4.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
 ]
 # pymss brings its own catalog downloader and torch, so a sync with this extra and one of the pytorch
 # extras shares the torch build rather than installing a second one; the weights are fetched on the
@@ -88,7 +83,6 @@ intel = [
   "torchaudio ; sys_platform != 'darwin' and platform_machine == 'x86_64'",
   "triton-xpu ; sys_platform == 'linux' and platform_machine == 'x86_64'",
   "astraf0==0.1.0 ; sys_platform != 'darwin' and platform_machine == 'x86_64'",
-  "muscriptor==0.4.0 ; sys_platform != 'darwin' and platform_machine == 'x86_64'",
 ]
 
 [dependency-groups]
@@ -128,8 +122,8 @@ force-exclude = true
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4"]
 
 [tool.uv]
-# muscriptor 0.4.0 requires numpy<2 on Intel macOS, which librosa cannot accept, and no current torch
-# wheel is published for that platform. The lock is solved for the platforms a wheel exists for.
+# Intel macOS is not supported (no current torch wheel is published for it, and Apple is ending
+# support for Intel hardware). The lock is solved for the platforms a wheel exists for.
 environments = [
   "sys_platform == 'darwin' and platform_machine == 'arm64'",
   "sys_platform == 'linux' and platform_machine == 'x86_64'",

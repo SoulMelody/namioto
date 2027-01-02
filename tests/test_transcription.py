@@ -233,8 +233,10 @@ def test_transcribe_runs_muscriptor_when_that_engine_is_chosen(monkeypatch) -> N
         progress(1, 1)
         return pathlib.Path("/models/muscriptor") / size
 
-    def load(folder, device="cpu"):
+    def load(folder, device="cpu", progress=None):
         calls["device"] = device
+        if progress is not None:
+            progress(1, 1)
         return object()
 
     def extract(model, path, progress=None, instruments=None):

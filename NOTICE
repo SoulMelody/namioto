@@ -97,22 +97,25 @@ Third-party code and assets
 - Consequence: a transcription produced with those models is non-commercial, exactly as with the
   downloaded TempoCNN model above.
 
-### MuScriptor (instrument transcription)
-- Upstream: https://github.com/muscriptor/muscriptor, published on PyPI as `muscriptor`
-- License: MIT (code) / the checkpoints are a separate work under Creative Commons
-  Attribution-NonCommercial 4.0 (https://creativecommons.org/licenses/by-nc/4.0/) — neither is
-  AGPL-3.0
-- Used for: extracting one part per instrument from instrumental audio. Unlike GAME, MuScriptor is
-  not converted to ONNX: the program installs the package and runs it on torch, so it is only
-  offered by the `cpu` and `cuda` extras. `namioto/analysis/muscriptor.py` is this
-  project's own code — it fetches the checkpoint, copies its weights and reads the note events; the
-  decoding itself stays in the upstream package.
-- The checkpoints are not redistributed here: they are gated on Hugging Face and fetched on first
-  use from the endpoint set in Settings → Network (`https://hf-mirror.com` by default) into
+### MuScriptor (instrument transcription via audio.cpp)
+- Upstream model: MuScriptor by Kyutai and Mirelo, https://github.com/muscriptor/muscriptor
+- GGUF conversion: audio-cpp, https://huggingface.co/audio-cpp/audio.cpp-gguf
+  (`MuScriptor-Small-GGUF/muscriptor-{small,medium,large}-f32.gguf`, F32 precision, non-gated)
+- Inference runtime: `audiocpp_cli` from the official prebuilt archives of audio.cpp
+  (`0xShug0/audio.cpp`, tag `v0.9.10-preview`, https://github.com/0xShug0/audio.cpp), licensed
+  Apache-2.0. Archives are SHA-256 verified and unpacked into
+  `platformdirs.user_data_dir("namioto")/audio-cpp/` (or `NAMIOTO_AUDIOCPP_BIN` points at a local binary).
+- License: Apache-2.0 (audio.cpp engine and `namioto/analysis/muscriptor.py`) / the model weights are
+  a separate work under Creative Commons Attribution-NonCommercial 4.0
+  (https://creativecommons.org/licenses/by-nc/4.0/) — not AGPL-3.0.
+- Used for: extracting one part per instrument from instrumental audio. Neither PyTorch nor the
+  PyPI `muscriptor` package is used; Namioto fetches the GGUF checkpoint, runs `audiocpp_cli` in the
+  worker process and turns its note events into parts.
+- The weights are not redistributed here: the pinned revision is fetched on first use from the
+  Hugging Face endpoint set in Settings → Network (`https://hf-mirror.com` by default) into
   `platformdirs.user_data_dir("namioto")/models/muscriptor/<size>` (small 412 MB / medium 1.2 GB /
-  large 5.5 GB), or read from a directory given with `--model` or `$NAMIOTO_MUSCRIPTOR_MODEL`.
-- Consequence: parts produced with those checkpoints are non-commercial. Accepting the license on
-  each model page is a prerequisite for the download.
+  large 5.5 GB), or read from a path given with `--model` or `$NAMIOTO_MUSCRIPTOR_MODEL`.
+- Consequence: parts produced with those weights are non-commercial (CC BY-NC 4.0).
 
 ### Qwen3-ASR (lyric recognition, GGUF via CrispASR)
 - Source model: Alibaba Qwen, https://huggingface.co/Qwen/Qwen3-ASR-0.6B and Qwen3-ASR-1.7B
@@ -126,8 +129,8 @@ Third-party code and assets
 - License: Apache-2.0 (Qwen's checkpoints and the GGUF conversions); CrispASR engine MIT. Output
   cleanup in `namioto/analysis/qwen_asr.py` follows Qwen's Apache-2.0 `qwen_asr` inference code.
 - Used only for hearing a lyric from audio before it is corrected and mapped onto notes. Neither
-  `onnxruntime` nor `torch` is needed for recognition (TiFA's PyTorch aligner, OmniaSR alignment and
-  the separation/MuScriptor extras use their own runtimes separately).
+  `onnxruntime` nor `torch` is needed for recognition (TiFA's PyTorch aligner and OmniaSR alignment
+  use their own runtimes separately).
 - The weights are not redistributed here: the pinned revisions are fetched on first use from the
   Hugging Face endpoint in Settings → Network into
   `platformdirs.user_data_dir("namioto")/models/qwen3-asr-*-crispasr-gguf`.
@@ -201,10 +204,10 @@ Third-party code and assets
 | mido | MIT |
 | sounddevice, PortAudio | MIT |
 | supriya-midi, RtMidi | MIT |
-| torch, torchaudio (TiFA alignment and the MuScriptor extras) | BSD-3-Clause / Apache-2.0 |
+| torch, torchaudio (TiFA alignment and F0 pitch) | BSD-3-Clause / Apache-2.0 |
 | PyYAML | MIT |
 | g2pflow (code / bundled dictionaries) | MIT, Apache-2.0 / CC BY-SA 3.0, CC BY-SA 4.0 |
-| muscriptor (the MuScriptor extras only) | MIT |
+| audio.cpp (audiocpp_cli runtime for MuScriptor, downloaded on demand) | Apache-2.0 |
 | crispasr (lyric recognition) | MIT |
 | onnxruntime-ep-openvino (Intel extra) | MIT (bundles OpenVINO and TBB, Apache-2.0) |
 | pymss, av (the separation extra only) | MIT |

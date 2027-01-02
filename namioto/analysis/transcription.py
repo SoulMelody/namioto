@@ -421,7 +421,11 @@ def _transcribe_muscriptor(path: str, values: dict, queue, time_range=None) -> N
         progress=lambda done, total: queue.put(("progress", "download", done, total)),
     )
     queue.put(("log", f"model at {folder}"))
-    model = muscriptor.load(folder, device=devices.resolve(values["device"]))
+    model = muscriptor.load(
+        folder,
+        device=devices.resolve(values["device"]),
+        progress=lambda done, total: queue.put(("progress", "download", done, total)),
+    )
     parts = muscriptor.extract(
         model,
         path,

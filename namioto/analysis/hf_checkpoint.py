@@ -5,12 +5,13 @@ A pinned snapshot of a few files, fetched on demand from the Hugging Face endpoi
 name. Repository, revision and file names differ per `Checkpoint`; subclasses such as
 `qwen_asr.GGUFWeights` can override `install` to pin byte sizes and SHA-256 hashes.
 
-Qt-free on purpose, and free of `huggingface_hub` until `install` runs: importing this module never
-pulls a downloader into the editor's startup path.
+Qt-free on purpose, and free of `huggingface_hub`: downloading uses `namioto.net` directly and only
+reads the optional `HF_TOKEN` environment variable, so importing this module pulls nothing heavy.
 """
 
 from __future__ import annotations
 
+import os
 import pathlib
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -76,13 +77,9 @@ class Checkpoint:
         and resumes on its own, and falls back to ModelScope when Hugging Face cannot serve it.
         `progress` is told how many files are complete out of the total.
         """
-        try:
-            from huggingface_hub import get_token
-        except ImportError as error:  # the window turns this into `MISSING`
-            raise ModuleNotFoundError(MISSING) from error
         target = self.model_dir()
         target.mkdir(parents=True, exist_ok=True)
-        token = get_token()
+        token = os.environ.get("HF_TOKEN") or None
         open_url = net.opener()
         for index, name in enumerate(self.files, 1):
             destination = target / name

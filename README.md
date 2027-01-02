@@ -53,9 +53,10 @@ inference run.
 | --- | --- |
 | ![Transcription options](docs/transcription.png) | ![Lyrics mapped onto notes](docs/lyrics-mapping.png) |
 
-The **Engine** row picks which one runs. GAME writes to one channel. MuScriptor uses PyTorch
-and ships in the `cpu`, `cuda` and `webgpu` extras. Its checkpoints are gated and fetched from
-the Hugging Face endpoint set in **Settings → Network**.
+The **Engine** row picks which one runs. GAME writes to one channel. MuScriptor runs on
+[audio.cpp](https://github.com/0xShug0/audio.cpp) (its prebuilt CLI and GGUF weights are downloaded
+automatically on first use) and needs none of the optional runtime extras. Its GGUF checkpoints
+come from the Hugging Face endpoint set in **Settings → Network**.
 
 The **Source** section separates the recording before transcribing it, with [pymss](https://pypi.org/project/pymss/):
 GAME then hears the vocals and MuScriptor the instrumental. The separation weights come from the pymss
