@@ -425,11 +425,23 @@ def test_resolve_split_device_picks_and_falls_back_sensibly(monkeypatch) -> None
     assert separation.resolve_split_device("cuda") == "cuda"
 
     monkeypatch.setattr(devices, "webgpu_available", lambda: False)
+    monkeypatch.setattr(devices, "xpu_available", lambda: False)
     monkeypatch.setattr(devices, "torch_target", lambda key: "cpu")
     assert separation.resolve_split_device("auto") == "cpu"
     assert separation.resolve_split_device("webgpu") == "cpu"
     assert separation.resolve_split_device("vulkan") == "cpu"
+    assert separation.resolve_split_device("openvino") == "cpu"
     assert separation.resolve_split_device("cpu") == "cpu"
+
+
+def test_xpu_split_device_is_selected(monkeypatch) -> None:
+    from namioto.analysis import devices
+
+    monkeypatch.setattr(devices, "webgpu_available", lambda: False)
+    monkeypatch.setattr(devices, "xpu_available", lambda: True)
+    monkeypatch.setattr(devices, "torch_target", lambda key: "xpu" if key == "openvino" else "cpu")
+    assert separation.resolve_split_device("openvino") == "xpu"
+    assert separation.resolve_split_device("auto") == "xpu"
 
 
 def test_webgpu_split_registers_the_pymss_profile_and_passes_device_to_mss_separator(monkeypatch, audio) -> None:

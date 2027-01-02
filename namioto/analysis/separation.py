@@ -88,10 +88,10 @@ DEVICE_FIELD = Field(
     "choice",
     "auto",
     "Device",
-    "Run the separator on the CPU, CUDA, WebGPU (torch-webgpu) or Apple Silicon MLX; "
+    "Run the separator on the CPU, CUDA, WebGPU (torch-webgpu), Intel XPU or Apple Silicon MLX; "
     "Auto picks the available GPU backend",
-    choices=("auto", "cpu", "cuda", "webgpu", "mlx"),
-    labels=("Auto", "CPU", "CUDA", "WebGPU", "MLX"),
+    choices=("auto", "cpu", "cuda", "webgpu", "mlx", "openvino"),
+    labels=("Auto", "CPU", "CUDA", "WebGPU", "MLX", "Intel XPU"),
 )
 PARAMETERS: tuple[Field, ...] = (
     Field(
@@ -510,8 +510,10 @@ def resolve_split_device(choice: str) -> str:
             return "cuda"
         if devices.webgpu_available():
             return "webgpu"
+        if devices.xpu_available():
+            return "xpu"
         return "mlx" if mlx_separation_available() else "cpu"
-    if choice in ("cuda", "webgpu"):
+    if choice in ("cuda", "webgpu", "openvino"):
         return devices.torch_target(choice)
     if choice == "mlx":
         return "mlx" if mlx_separation_available() else "cpu"
@@ -633,6 +635,11 @@ def _split(
                     from torch_webgpu import webgpu
 
                     webgpu.empty_cache()
+            elif device == "xpu":
+                with contextlib.suppress(Exception):
+                    import torch
+
+                    torch.xpu.empty_cache()
     finally:
         if device == "cpu":
             if previous_visible is None:

@@ -41,7 +41,7 @@ class Device:
     runtime: str = ""  # the runtime a person would install, named for one
     hint: str = ""  # what to do when that runtime is missing
     plugin: str = ""  # the module a plugin execution provider comes from, empty for a built-in one
-    torch: str = "cpu"  # the PyTorch device a run on this device uses (cpu, cuda, webgpu or mps)
+    torch: str = "cpu"  # the PyTorch device a run on this device uses (cpu, cuda, webgpu, mps or xpu)
 
 
 DEVICES: tuple[Device, ...] = (
@@ -86,6 +86,17 @@ DEVICES: tuple[Device, ...] = (
         hint="comes with namioto[cpu] on Apple Silicon and needs macOS 14 or later",
         plugin="onnxruntime_ep_mlx",
         torch="mps",
+    ),
+    # Intel GPUs (Arc / Iris Xe): ONNX models on the OpenVINO plugin EP, PyTorch models on torch XPU
+    Device(
+        "openvino",
+        "Intel (OpenVINO / XPU)",
+        "gpu",
+        ("OpenVINOExecutionProvider", "CPUExecutionProvider"),
+        runtime="Intel OpenVINO / PyTorch XPU",
+        hint="install namioto[intel] on Windows or Linux x64; ONNX models use OpenVINO, torch models use XPU",
+        plugin="onnxruntime_ep_openvino",
+        torch="xpu",
     ),
 )
 KEYS = tuple(device.key for device in DEVICES)
@@ -279,6 +290,19 @@ def mps_available() -> bool:
         return False
 
 
+def xpu_available() -> bool:
+    """Whether PyTorch's XPU backend is built and an Intel GPU answers (torch+xpu wheel)."""
+    try:
+        import torch
+    except ImportError:
+        return False
+    try:
+        xpu = getattr(torch, "xpu", None)
+        return bool(xpu is not None and xpu.is_available())
+    except Exception:
+        return False
+
+
 def missing(key: str) -> tuple[str, ...]:
     """The providers and torch runtime a device needs that this machine does not have."""
     found = installed()
@@ -288,6 +312,8 @@ def missing(key: str) -> tuple[str, ...]:
         gaps.append("torch-webgpu")
     elif torch_kind == "mps" and not mps_available():
         gaps.append("mps")
+    elif torch_kind == "xpu" and not xpu_available():
+        gaps.append("torch-xpu")
     return tuple(gaps)
 
 
@@ -300,6 +326,8 @@ def available(key: str) -> bool:
         return webgpu_available()
     if device.torch == "mps":
         return mps_available()
+    if device.torch == "xpu":
+        return xpu_available()
     return True
 
 
@@ -350,6 +378,8 @@ def torch_target(key: str) -> str:
         return "mps" if mps_available() else "cpu"
     if backend == "webgpu":
         return "webgpu" if webgpu_available() else "cpu"
+    if backend == "xpu":
+        return "xpu" if xpu_available() else "cpu"
     return "cpu"
 
 

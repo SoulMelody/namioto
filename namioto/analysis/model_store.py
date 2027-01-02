@@ -200,11 +200,16 @@ def _plugin_session(
 
     The plugin's library has to be registered first, which `installed` does, and the session is bound
     to one of the devices the runtime found for it; naming the provider instead would leave the work
-    on the CPU without saying so.
+    on the CPU without saying so. OpenVINO lists both its CPU and GPU devices under the same EP name,
+    so a GPU device (`ov_device` starting with `GPU`) is preferred and its CPU device left out.
     """
     devices.installed()
     found: dict[str, object] = {}
     for entry in ort.get_ep_devices():
+        metadata = getattr(entry, "ep_metadata", None) or {}
+        ov_device = str(metadata.get("ov_device", ""))
+        if entry.ep_name == "OpenVINOExecutionProvider" and not ov_device.upper().startswith("GPU"):
+            continue
         found.setdefault(entry.ep_name, entry)
     if device.providers[0] not in found:
         raise RuntimeError(f"no {device.label} device found; check that its driver is installed")

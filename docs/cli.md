@@ -139,6 +139,7 @@ The initial `uv sync --extra cpu` installs CPU ONNX Runtime. Alternatively:
 ```bash
 uv sync --extra cuda
 uv sync --extra webgpu
+uv sync --extra intel
 # Add source separation to a WebGPU setup
 uv sync --extra webgpu --extra separation
 ```
@@ -165,6 +166,11 @@ GAME), install the `directml` extra instead (`uv sync --extra directml`, which r
 in Settings → Devices. That routes ONNX models (GAME included) through WindowsML's built-in
 DirectML execution provider and PyTorch models through `torch-webgpu`. `directml` conflicts with
 `cpu`, `webgpu` and `cuda` because their `onnxruntime` builds provide the same Python module.
+
+On Intel GPUs (Arc or Iris Xe), install the `intel` extra on Windows or Linux x86_64
+(`uv sync --extra intel`) and choose **Intel (OpenVINO / XPU)** in Settings → Devices. ONNX models
+run through the `onnxruntime-ep-openvino` plugin (selecting the OpenVINO GPU device) and PyTorch
+models run on the XPU PyTorch build. `intel` conflicts with `cpu`, `webgpu`, `directml` and `cuda`.
 
 Models are downloaded separately from this project's `models` release or GAME's release.
 They are not included in builds. Configure a GitHub mirror or proxy in Settings → Network

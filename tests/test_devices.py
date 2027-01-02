@@ -25,7 +25,7 @@ def test_every_device_names_the_provider_it_runs_with() -> None:
 
 def test_a_gpu_device_is_told_apart_from_the_cpu() -> None:
     assert tuple(device.key for device in devices.DEVICES if device.kind == "gpu") == devices.GPU_KEYS
-    assert devices.GPU_KEYS == ("cuda", "webgpu", "directml", "mlx")
+    assert devices.GPU_KEYS == ("cuda", "webgpu", "directml", "mlx", "openvino")
     assert devices.get("cpu").kind == "cpu"
     assert devices.AUTO not in devices.KEYS
 
@@ -35,7 +35,7 @@ def test_webgpu_uses_both_the_onnx_plugin_and_torch_webgpu(monkeypatch) -> None:
     assert entry.kind == "gpu" and entry.torch == "webgpu"
     assert entry.label == entry.runtime == "WebGPU"
     assert entry.plugin == "onnxruntime_ep_webgpu"
-    assert store.FIELD_SPECS[("devices", "gpu")].choices == ("", "cuda", "webgpu", "directml", "mlx")
+    assert store.FIELD_SPECS[("devices", "gpu")].choices == ("", "cuda", "webgpu", "directml", "mlx", "openvino")
     assert devices.get("vulkan") is entry
 
     monkeypatch.setattr(devices, "installed", lambda: ("WebGpuExecutionProvider", "CPUExecutionProvider"))
@@ -139,6 +139,31 @@ def test_the_mlx_plugin_registers_through_library_path_with_a_stable_library_key
     monkeypatch.setitem(sys.modules, "onnxruntime", Runtime)
     assert "MLXExecutionProvider" in devices.installed()
     assert ("mlx", "/lib/libonnxruntime_mlx_ep.dylib") in calls
+
+
+def test_openvino_device_pairs_the_openvino_plugin_with_torch_xpu(monkeypatch) -> None:
+    entry = devices.get("openvino")
+    assert entry.kind == "gpu" and entry.torch == "xpu"
+    assert entry.providers == ("OpenVINOExecutionProvider", "CPUExecutionProvider")
+    assert entry.plugin == "onnxruntime_ep_openvino"
+    assert "intel" in entry.hint
+
+    monkeypatch.setattr(devices, "installed", lambda: ("OpenVINOExecutionProvider", "CPUExecutionProvider"))
+    monkeypatch.setattr(devices, "xpu_available", lambda: True)
+    assert devices.available("openvino") is True and devices.missing("openvino") == ()
+    assert devices.torch_target("openvino") == "xpu"
+
+    monkeypatch.setattr(devices, "xpu_available", lambda: False)
+    assert devices.available("openvino") is False and devices.missing("openvino") == ("torch-xpu",)
+    assert devices.torch_target("openvino") == "cpu"
+
+    monkeypatch.setattr(devices, "installed", lambda: ("CPUExecutionProvider",))
+    assert devices.available("openvino") is False
+
+
+def test_xpu_availability_survives_a_cpu_build_of_torch(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "torch", None)
+    assert devices.xpu_available() is False
 
 
 def test_directml_device_routes_onnx_to_dml_and_torch_to_webgpu(monkeypatch) -> None:

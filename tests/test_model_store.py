@@ -119,6 +119,40 @@ def test_a_session_carries_its_own_options_on_top_of_the_devices(monkeypatch) ->
     ]
 
 
+def test_openvino_session_prefers_the_gpu_device_over_its_cpu_device(monkeypatch) -> None:
+    class Device:
+        def __init__(self, ep_name, metadata=None):
+            self.ep_name = ep_name
+            self.ep_metadata = metadata or {}
+
+    class Options:
+        def __init__(self):
+            self.bound = []
+
+        def add_provider_for_devices(self, devices, options):
+            self.bound.append(([(d.ep_name, d.ep_metadata.get("ov_device")) for d in devices], options))
+
+    class Session:
+        def __init__(self, path, options=None):
+            self.options = options
+
+    monkeypatch.setattr(
+        model_store.devices, "installed", lambda: ("OpenVINOExecutionProvider", "CPUExecutionProvider")
+    )
+    monkeypatch.setattr("onnxruntime.get_ep_devices", lambda: [
+        Device("OpenVINOExecutionProvider", {"ov_device": "CPU"}),
+        Device("OpenVINOExecutionProvider", {"ov_device": "GPU.0"}),
+        Device("CPUExecutionProvider", {}),
+    ])
+    monkeypatch.setattr("onnxruntime.SessionOptions", Options)
+    monkeypatch.setattr("onnxruntime.InferenceSession", Session)
+
+    session = model_store.session("/models/x.onnx", "openvino")
+
+    assert session.options.bound[0][0] == [("OpenVINOExecutionProvider", "GPU.0")]
+    assert session.options.bound[1][0] == [("CPUExecutionProvider", None)]
+
+
 def test_a_plugin_device_that_found_no_gpu_is_refused(monkeypatch) -> None:
     monkeypatch.setattr(model_store.devices, "installed", lambda: ())
     monkeypatch.setattr("onnxruntime.get_ep_devices", lambda: [])

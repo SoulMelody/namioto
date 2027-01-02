@@ -205,7 +205,8 @@ Third-party code and assets
 | PyYAML | MIT |
 | g2pflow (code / bundled dictionaries) | MIT, Apache-2.0 / CC BY-SA 3.0, CC BY-SA 4.0 |
 | muscriptor (the MuScriptor extras only) | MIT |
-| tokenizers | Apache-2.0 |
+| crispasr (lyric recognition) | MIT |
+| onnxruntime-ep-openvino (Intel extra) | MIT (bundles OpenVINO and TBB, Apache-2.0) |
 | pymss, av (the separation extra only) | MIT |
 | packaging | Apache-2.0 OR BSD-2-Clause |
 | soxr | LGPL-2.1-or-later |

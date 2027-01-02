@@ -17,6 +17,12 @@ on supported platforms. It needs a compatible WebGPU adapter and driver. Add `--
 to the same sync command for pymss source separation. See [devices](cli.md#devices-and-models)
 for the Windows backend setting.
 
+For Intel GPUs (Arc discrete or Iris Xe integrated), `uv sync --extra intel` on Windows or Linux
+x86_64 installs `onnxruntime-ep-openvino` for ONNX models plus the XPU PyTorch wheels
+(`torch`, `torchaudio`, `triton-xpu` from the `pytorch-xpu` index) and selects the **Intel
+(OpenVINO / XPU)** device. The OpenVINO plugin carries its own OpenVINO runtime; no Intel oneAPI
+toolkit is needed. It is mutually exclusive with the other `onnxruntime` extras.
+
 The locked `torch-webgpu` wheels support Windows x64, Linux x86_64 with glibc 2.35 or later,
 and macOS 26 or later on Apple Silicon. For earlier supported macOS releases on Apple Silicon,
 use the `cpu` extra and select MLX. Linux ARM64 has the ONNX plugin only, so the combined

@@ -78,6 +78,18 @@ directml = [
 # extras shares the torch build rather than installing a second one; the weights are fetched on the
 # first separation run and never shipped with the program
 separation = ["pymss>=2.6.0"]
+# Intel GPUs (Arc / Iris Xe): ONNX models use the OpenVINO plugin EP (PyPI wheel covers Windows x64
+# and Linux x86_64), PyTorch models use the XPU wheel from the pytorch-xpu index below. No macOS or
+# arm64 wheels exist for either backend, so the markers leave those platforms with an empty extra.
+intel = [
+  "onnxruntime>=1.32.0 ; sys_platform != 'darwin' and platform_machine == 'x86_64'",
+  "onnxruntime-ep-openvino>=1.9.0 ; sys_platform != 'darwin' and platform_machine == 'x86_64'",
+  "torch ; sys_platform != 'darwin' and platform_machine == 'x86_64'",
+  "torchaudio ; sys_platform != 'darwin' and platform_machine == 'x86_64'",
+  "triton-xpu ; sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "astraf0==0.1.0 ; sys_platform != 'darwin' and platform_machine == 'x86_64'",
+  "muscriptor==0.4.0 ; sys_platform != 'darwin' and platform_machine == 'x86_64'",
+]
 
 [dependency-groups]
 # the analysis jobs need one of the onnxruntime builds and the tests exercise them, but no default
@@ -131,6 +143,10 @@ conflicts = [
   [{ extra = "directml" }, { extra = "cuda" }],
   [{ extra = "directml" }, { extra = "cpu" }],
   [{ extra = "directml" }, { extra = "webgpu" }],
+  [{ extra = "intel" }, { extra = "cuda" }],
+  [{ extra = "intel" }, { extra = "cpu" }],
+  [{ extra = "intel" }, { extra = "webgpu" }],
+  [{ extra = "intel" }, { extra = "directml" }],
 ]
 
 # torch is not on PyPI as one package: the CPU wheel and the CUDA wheel are published on their own
@@ -145,16 +161,27 @@ name = "pytorch-cu134"
 url = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134"
 explicit = true
 
+# Intel XPU wheels (torch 2.16.0+xpu and its triton-xpu companion) live on the same mirror layout.
+[[tool.uv.index]]
+name = "pytorch-xpu"
+url = "https://mirror.sjtu.edu.cn/pytorch-wheels/xpu"
+explicit = true
+
 [tool.uv.sources]
 torch = [
   { index = "pytorch-cu134", extra = "cuda" },
   { index = "pytorch-cpu", extra = "cpu" },
   { index = "pytorch-cpu", extra = "webgpu" },
   { index = "pytorch-cpu", extra = "directml" },
+  { index = "pytorch-xpu", extra = "intel", marker = "sys_platform != 'darwin' and platform_machine == 'x86_64'" },
 ]
 torchaudio = [
   { index = "pytorch-cu134", extra = "cuda" },
   { index = "pytorch-cpu", extra = "cpu" },
   { index = "pytorch-cpu", extra = "webgpu" },
   { index = "pytorch-cpu", extra = "directml" },
+  { index = "pytorch-xpu", extra = "intel", marker = "sys_platform != 'darwin' and platform_machine == 'x86_64'" },
+]
+triton-xpu = [
+  { index = "pytorch-xpu", extra = "intel", marker = "sys_platform != 'darwin' and platform_machine == 'x86_64'" },
 ]
