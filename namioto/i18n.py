@@ -307,6 +307,7 @@ CATALOGS: dict[str, dict[str, str]] = {
         "Librosa beat tracking and least-squares fit": "Librosa 节拍跟踪与最小二乘拟合",
         "TempoCNN model": "TempoCNN 模型",
         "DeepRhythm model": "DeepRhythm 模型",
+        "Beat This! (CrispASR)": "Beat This! 模型（CrispASR）",
         "Double tempo  (*)": "速度加倍  (*)",
         "Halve tempo  (/)": "速度减半  (/)",
         "Pause playback (Space)": "暂停播放（空格）",

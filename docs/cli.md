@@ -25,6 +25,7 @@ uv run namioto-cli tempo song.mp3 --local
 uv run namioto-cli tempo song.mp3 --json
 uv run namioto-cli tempocnn song.mp3
 uv run namioto-cli deeprhythm song.mp3 --local
+uv run namioto-cli beatthis song.mp3 --json
 ```
 
 Spectrum analyses 84 bands (C1–B7); `--bench` adds timings and `--threshold` adds detected
@@ -34,6 +35,10 @@ apart. JSON output includes beats. TempoCNN works best on full mixes rather than
 `deeprhythm` runs `Sg4Dylan/DeepRhythm-ONNX` on non-overlapping 8-second windows at 22050 Hz
 (at least 8 seconds of audio required); its ONNX graph is downloaded from Hugging Face into
 `models/deeprhythm` on first use, and `--device gpu` follows the GPU backend in Settings.
+`beatthis` runs Beat This! (MIT weights, beat and downbeat grid plus BPM) through CrispASR on CPU at
+22050 Hz; its F16 GGUF (~41 MB) is downloaded from `cstr/beat-this-GGUF` into `models/beat-this-gguf`
+on first use (or `--model` / `$NAMIOTO_BEAT_THIS_MODEL`). It is also an optional `beatthis` algorithm
+in the editor's tempo settings and tempo comparison dialog, and needs no extra Python package.
 
 ## Extract notes
 

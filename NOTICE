@@ -88,6 +88,18 @@ Third-party code and assets
   `platformdirs.user_data_dir("namioto")/models/deeprhythm` on first use. A local copy can also be
   given with `--model` or `$NAMIOTO_DEEPRHYTHM_MODEL`.
 
+### Beat This! (tempo and beat/downbeat estimation via CrispASR)
+- Upstream: Foscarin, Schlüter and Widmer (CPJKU), "Beat This!", ISMIR 2024
+  (https://github.com/CPJKU/beat_this) — License: MIT for code AND model weights (no patent-encumbered
+  DBN postprocessor).
+- GGUF weights: `cstr/beat-this-GGUF` on Hugging Face (`beat-this-f16.gguf`, 40,831,360 bytes), run by
+  the native `beat-this` backend built into the core `crispasr` package (CrispASR engine MIT). Namioto
+  does not depend on the PyPI `beat-this` package or PyTorch for tempo estimation.
+- Namioto ships no weights: the optional `beatthis` tempo algorithm (`namioto/analysis/beatthis.py`)
+  and `namioto-cli beatthis` fetch `beat-this-f16.gguf` at a pinned revision and verify its SHA-256
+  (`cfff4ce4…82e49`) into `platformdirs.user_data_dir("namioto")/models/beat-this-gguf` on first use. A
+  local copy can also be given with `--model` or `$NAMIOTO_BEAT_THIS_MODEL`.
+
 ### GAME (Generative Adaptive MIDI Extractor)
 - Upstream: Team OpenVPI, https://github.com/openvpi/GAME
 - License: MIT (code) / Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
@@ -218,6 +230,7 @@ Third-party code and assets
 | PyYAML | MIT |
 | g2pflow (code / bundled dictionaries) | MIT, Apache-2.0 / CC BY-SA 3.0, CC BY-SA 4.0 |
 | audio.cpp (audiocpp_cli runtime for MuScriptor, downloaded on demand) | Apache-2.0 |
+| Beat This! GGUF weights (optional tempo backend via CrispASR) | MIT |
 | crispasr (lyric recognition) | MIT |
 | onnxruntime-ep-openvino (Intel extra) | MIT (bundles OpenVINO and TBB, Apache-2.0) |
 | pymss, av (the separation extra only) | MIT |
