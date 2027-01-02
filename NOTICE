@@ -32,10 +32,16 @@ Third-party code and assets
 ---------------------------
 
 ### AstraF0
-- Source: https://github.com/KdaiP/AstraF0
-- Used for: optional monophonic F0 extraction, including the weights distributed with the package
-- License: MIT, Copyright (c) 2026 AstraF0 contributors. The frozen app includes the license in
-  the astraf0 distribution metadata.
+- Source: weights from https://github.com/KdaiP/AstraF0 (commit f1b4d62), exported as FP32 ONNX by
+  `KakaruHayate/libastraf0` (`models/astraf0.onnx` at tag `v0.1.2`,
+  https://github.com/KakaruHayate/libastraf0/tree/v0.1.2/models)
+- Used for: optional monophonic F0 extraction. `namioto/analysis/pitch.py` runs the ONNX file through
+  ONNX Runtime with Namioto's own NumPy log-Mel frontend and AstraF0 centroid decode; it does not use
+  PyTorch or the `astraf0` PyPI package.
+- Weights license: MIT, Copyright (c) AstraF0 contributors. The weights are not redistributed: on
+  first use `astraf0.onnx` (4,347,816 bytes) is fetched from libastraf0's repository into
+  `platformdirs.user_data_dir("namioto")/models/astraf0-onnx` (or `$NAMIOTO_ASTRAF0_MODEL`) and
+  verified against its pinned SHA-256 before loading.
 
 ### noteDigger
 - License: GNU GPL version 3 (see refs/noteDigger/LICENSE in a checkout with the reference clone)
@@ -129,8 +135,8 @@ Third-party code and assets
 - License: Apache-2.0 (Qwen's checkpoints and the GGUF conversions); CrispASR engine MIT. Output
   cleanup in `namioto/analysis/qwen_asr.py` follows Qwen's Apache-2.0 `qwen_asr` inference code.
 - Used only for hearing a lyric from audio before it is corrected and mapped onto notes. Neither
-  `onnxruntime` nor `torch` is needed for recognition (TiFA's PyTorch aligner and OmniaSR alignment
-  use their own runtimes separately).
+  `onnxruntime` nor `torch` is needed for recognition (TiFA's ONNX aligner and OmniaSR alignment
+  use ONNX Runtime separately).
 - The weights are not redistributed here: the pinned revisions are fetched on first use from the
   Hugging Face endpoint in Settings → Network into
   `platformdirs.user_data_dir("namioto")/models/qwen3-asr-*-crispasr-gguf`.
@@ -147,20 +153,24 @@ Third-party code and assets
   `platformdirs.user_data_dir("namioto")/models/omniasr-ctc-300m-onnx`.
 - OmniaSR CTC aligns every language other than Mandarin and Cantonese.
 
-### TiFA 1.0 (Mandarin and Cantonese forced aligner, official PyTorch)
-- Upstream: Team OpenVPI, https://github.com/openvpi/TIFA (release `v1.0.0` archive `TIFA-1.0.zip`,
-  source tag `v1.0.1`)
-- Code license: MIT (copyright Team OpenVPI). `namioto/analysis/_tifa_official/` vendors the minimal
-  pure-PyTorch inference files from `openvpi/TIFA` tag `v1.0.1` unmodified (model definition,
-  `inference/backend.py`, config schema, vocabulary, mel front end, path traversal and Levenshtein
-  scoring); its MIT `LICENSE` is kept in that directory and shipped alongside them.  `namioto/analysis/tifa_fa.py` is Namioto's own wrapper.
+### TiFA 1.0 (Mandarin and Cantonese forced aligner, ONNX)
+- Upstream weights: Team OpenVPI, https://github.com/openvpi/TIFA (release `v1.0.0` archive `TIFA-1.0.zip`).
+  ONNX export: `tifa-1.0.onnx` from OpenKara's `word-timing-v1` release
+  (`https://github.com/thedavidweng/openkara-models/releases/tag/word-timing-v1`), converted from that
+  official archive by `scripts/convert_word_timing.py` (weights stored fp16, computed in fp32; pinned
+  SHA-256 `c157dee0…bb9a1` matches OpenKara's documented digest). It keeps TIFA's model license.
+- Code and tables: `namioto/analysis/tifa_fa.py` runs the ONNX graph through ONNX Runtime, uses
+  `g2pflow` for G2P, and includes its own pure-Python Viterbi decoder (a port of OpenKara's
+  `decodeSimilarity`, OpenKara `thedavidweng/openkara` licensed AGPL-3.0 — the same license family as
+  this project). `namioto/analysis/_tifa_tables.py` embeds TIFA's toneless pinyin/jyutping syllable
+  tables and `zh/`/`yue/` phoneme IDs (MIT, copyright Team OpenVPI; the MIT license text is included in
+  that module). No OpenVPI PyTorch model or `_tifa_official` code is shipped.
 - Weights license: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
   (CC BY-NC-SA 4.0) — NOT AGPL-3.0. The weights are not redistributed here: on first Chinese or
-  Cantonese alignment `TIFA-1.0.zip` (~151 MB) is downloaded from OpenVPI's official GitHub release,
-  its SHA-256 and each extracted file's SHA-256 are verified, the zip is deleted immediately, and
-  `model.pt`, `config.yaml`, `vocabulary.json` and the two pinyin/jyutping tables are placed into
-  `platformdirs.user_data_dir("namioto")/models/tifa-1.0-pytorch` (or `$NAMIOTO_TIFA_MODEL` / custom
-  folder). If `torch` or the checkpoint is unavailable, that run falls back to OmniaSR CTC.
+  Cantonese alignment `tifa-1.0.onnx` (80,786,858 bytes) is downloaded from OpenKara's GitHub release
+  and SHA-256 verified into `platformdirs.user_data_dir("namioto")/models/tifa-1.0-onnx` (or
+  `$NAMIOTO_TIFA_MODEL` / custom folder or `.onnx` path). Neither `torch` nor `torchaudio` is needed;
+  if ONNX Runtime or the checkpoint is unavailable, that run falls back to OmniaSR CTC.
 - Consequence: alignments produced with the TiFA weights are non-commercial and share-alike under
   CC BY-NC-SA 4.0, and still never move the notes' starts, durations or pitches.
 - G2P: OpenVPI `g2pflow` (PyPI, `>=0.5`), used to turn Hanzi into pinyin (`zh`) or jyutping (`yue`)
@@ -204,7 +214,7 @@ Third-party code and assets
 | mido | MIT |
 | sounddevice, PortAudio | MIT |
 | supriya-midi, RtMidi | MIT |
-| torch, torchaudio (TiFA alignment and F0 pitch) | BSD-3-Clause / Apache-2.0 |
+| torch (pymss source separation and torch-webgpu) | BSD-3-Clause |
 | PyYAML | MIT |
 | g2pflow (code / bundled dictionaries) | MIT, Apache-2.0 / CC BY-SA 3.0, CC BY-SA 4.0 |
 | audio.cpp (audiocpp_cli runtime for MuScriptor, downloaded on demand) | Apache-2.0 |

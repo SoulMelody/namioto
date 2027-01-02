@@ -19,7 +19,7 @@ for the Windows backend setting.
 
 For Intel GPUs (Arc discrete or Iris Xe integrated), `uv sync --extra intel` on Windows or Linux
 x86_64 installs `onnxruntime-ep-openvino` for ONNX models plus the XPU PyTorch wheels
-(`torch`, `torchaudio`, `triton-xpu` from the `pytorch-xpu` index) and selects the **Intel
+(`torch`, `triton-xpu` from the `pytorch-xpu` index) and selects the **Intel
 (OpenVINO / XPU)** device. The OpenVINO plugin carries its own OpenVINO runtime; no Intel oneAPI
 toolkit is needed. It is mutually exclusive with the other `onnxruntime` extras.
 
@@ -76,19 +76,26 @@ Alignment picks its backend from the **Language** parameter (`namioto/analysis/a
 
 - **Chinese and Cantonese** use a **coarse-to-fine pipeline**: first an **OmniaSR CTC** global pass over
   the whole file gives rough per-word times (the OmniaSR ONNX session is freed before TiFA loads), then
-  **OpenVPI TiFA 1.0 official PyTorch** (`namioto/analysis/tifa_fa.py`) refines them. TiFA runs OpenVPI's
-  own inference model (`inference/backend.py` and its supporting modules vendored byte-for-byte under
-  `namioto/analysis/_tifa_official/`, MIT `LICENSE` included). G2P uses OpenVPI's `g2pflow` (`chinese-pinyin` / `yue-jyutping`) so rare Hanzi such as
-  `嶙峋` are mapped through pronunciation rather than dropped by a character vocabulary. TiFA is an
+  **OpenVPI TiFA 1.0 ONNX** (`namioto/analysis/tifa_fa.py`) refines them. TiFA runs `tifa-1.0.onnx` from
+  OpenKara's `word-timing-v1` release (exported from OpenVPI's official `TIFA-1.0.zip`; weights stored
+  fp16, computed in fp32) on ONNX Runtime, returning a frame×phoneme cosine-similarity matrix. G2P uses
+  OpenVPI's `g2pflow` (`chinese-pinyin` / `yue-jyutping`) so rare Hanzi such as
+  `嶙峋` are mapped through pronunciation rather than dropped by a character vocabulary, and a pure
+  Python Viterbi decoder (ported from OpenKara's `decodeSimilarity`, `skip_penalty=0.5`) decodes the
+  similarity matrix. TiFA is an
   utterance-level aligner and compresses surplus words into instrumental passages if given text outside
   the window's sung range, so each TiFA window refines a disjoint core group of words (~12 s of coarse
   span, at most 36 words) embedded inside 4 neighbor context words on each side, with audio spanning
   those context words plus 1.5 s of edge padding (only core words are reported). Zero-width skipped
   phonemes are omitted per OpenVPI's official `skip_handling="omit"` post-processing; TiFA word spans
   are accepted only at 0.08–4.0 s width when they intersect the word's rough anchor interval (±2 s),
-  otherwise the width-capped rough span (≤2.5 s) is kept and output starts are kept non-decreasing. If `torch` or a valid
-  TiFA checkpoint cannot be prepared, that run falls back to the OmniaSR CTC result. TiFA requires a
-  `torch` install (already present with the `cpu` / `cuda` / `webgpu` extras or a separation environment).
+  otherwise the width-capped rough span (≤2.5 s) is kept and output starts are kept non-decreasing. If
+  ONNX Runtime or a valid TiFA checkpoint cannot be prepared, that run falls back to the OmniaSR CTC
+  result. TiFA needs only `onnxruntime` (and `g2pflow`, a core dependency), never PyTorch.
+
+AstraF0 pitch tracking (`namioto/analysis/pitch.py`) likewise runs on ONNX Runtime: it downloads
+libastraf0's FP32 `astraf0.onnx` (4.3 MB, SHA-256 pinned) on first use, computes a 16 kHz / 128-bin
+Slaney log-Mel in pure NumPy and decodes the 360-bin logits by peak ±4 centroid interpolation.
 - **All other languages** use **OmniaSR CTC 300M** (`SajayR/omniasr-ctc-300m-forced-aligner`, Apache-2.0,
   Meta Omnilingual ASR weights): a single 1.3 GB fp32 ONNX graph `onnx/model.onnx` run with `onnxruntime`
   and a pure NumPy CTC Viterbi trellis. `namioto.analysis.omniasr_aligner` fetches the pinned revision

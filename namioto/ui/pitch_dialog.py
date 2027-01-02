@@ -116,7 +116,7 @@ class PitchDialog(QDialog):
         self.device = QComboBox()
         for device in devices.DEVICES:
             label = "MLX (MPS)" if device.key == "mlx" else device.label
-            self.device.addItem(tr(label), device.torch)
+            self.device.addItem(tr(label), device.key)
         self.threshold = QDoubleSpinBox()
         self.threshold.setDecimals(3)
         self.threshold.setRange(0, 1)

@@ -386,7 +386,7 @@ CATALOGS: dict[str, dict[str, str]] = {
         "the separator wrote {stems}, with no vocal to align against": "分离器只写出了 {stems}，其中没有人声可用来对齐",
         "Align the lyrics: put a time on every note from the word it sings": "对齐歌词：按每个音符所唱的词为其定位",
         "Chinese/Cantonese refine with TiFA over OmniaSR anchors; other languages use OmniaSR CTC": "中文和粤语以 OmniaSR 粗锚点为基础用 TiFA 精修；其他语言使用 OmniaSR CTC",
-        "Custom weights folder for the active aligner (TiFA PyTorch for Chinese/Cantonese, OmniaSR ONNX otherwise); empty downloads to the data directory": "当前对齐器（中粤为 TiFA PyTorch，其余为 OmniaSR ONNX）的自定义权重目录；留空则下载到数据目录",
+        "Custom weights folder for the active aligner (TiFA ONNX for Chinese/Cantonese, OmniaSR ONNX otherwise); empty downloads to the data directory": "当前对齐器（中粤为 TiFA ONNX，其余为 OmniaSR ONNX）的自定义权重目录；留空则下载到数据目录",
         "Mapped {count} words onto notes without moving their timing": "已将 {count} 个词对应到音符歌词上（未改动音符时间）",
         "Snap the aligned onsets to the beat grid, this many cells per quarter note": "把对齐后的起点吸附到节拍网格，四分音符内的格数",
         "Weights": "权重",

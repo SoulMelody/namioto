@@ -76,7 +76,7 @@ def test_brush_interpolates_backwards_and_smooths_only_voiced_runs():
 def test_astraf0_real_audio_and_sample_aligned_selection(tmp_path):
     from namioto.analysis.pitch import analyse_pitch
 
-    pytest.importorskip("astraf0")
+    pytest.importorskip("onnxruntime")
     rate = 44100
     t = np.arange(rate * 2) / rate
     audio = np.where(t < 1, 0.4 * np.sin(2 * np.pi * 440 * t), 0)
@@ -112,7 +112,7 @@ def test_short_final_decode_and_multichunk_progress(tmp_path, monkeypatch):
     """Some MP3 headers report more samples than the decoder can return at EOF."""
     from namioto.analysis import pitch
 
-    pytest.importorskip("astraf0")
+    pytest.importorskip("onnxruntime")
     path = tmp_path / "tone.wav"
     sf.write(path, np.zeros(16000), 16000)
 

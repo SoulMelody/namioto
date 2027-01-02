@@ -2,11 +2,10 @@
 """Lyric alignment as the editor uses it: the run's parameters, their store, and the child entries.
 
 Qt-free on purpose: model weights are reached only in the spawned process, which is where the
-weights are fetched and `onnxruntime` or `torch` loads the model, so a crash cannot touch the GUI
+weights are fetched and `onnxruntime` loads the model, so a crash cannot touch the GUI
 and opening the editor never loads a model. Chinese and Cantonese first get global coarse word
-times from OmniaSR CTC-300M and are then refined locally with OpenVPI TiFA 1.0 (official PyTorch
-checkpoint and inference code, phoneme G2P via
-`g2pflow`); other languages use OmniaSR CTC alone. If TiFA's PyTorch runtime or checkpoint cannot
+times from OmniaSR CTC-300M and are then refined locally with OpenVPI TiFA 1.0 (ONNX Runtime graph
+plus `g2pflow` phoneme G2P); other languages use OmniaSR CTC alone. If TiFA's ONNX Runtime or checkpoint cannot
 be prepared, that run falls back to the OmniaSR CTC result.
 
 Two jobs live here because they are the two halves of one window. `align` puts a time on words the
@@ -118,7 +117,7 @@ PARAMETERS: tuple[Field, ...] = (
         "text",
         "",
         "Weights",
-        "Custom weights folder for the active aligner (TiFA PyTorch for Chinese/Cantonese, "
+        "Custom weights folder for the active aligner (TiFA ONNX for Chinese/Cantonese, "
         "OmniaSR ONNX otherwise); empty downloads to the data directory",
     ),
 )
@@ -163,7 +162,7 @@ def run_key(path: Any, words: Sequence[str], parameters: Any) -> str:
     """
     values = coerce_parameters(parameters)
     backend_id = (
-        f"tifa-pt:{tifa_fa.REVISION}:p{tifa_fa.PIPELINE_VERSION}"
+        f"tifa-onnx:{tifa_fa.REVISION}:p{tifa_fa.PIPELINE_VERSION}"
         if tifa_fa.supports(values["language"])
         else omniasr_aligner.REVISION
     )
@@ -300,7 +299,7 @@ def _run_alignment(
         except Exception as error:  # coarse anchors are an aid; TiFA can still run without them
             queue.put(("log", f"OmniaSR coarse pass skipped ({type(error).__name__}: {error})"))
         try:
-            queue.put(("log", f"TiFA 1.0 official PyTorch refinement, {language}"))
+            queue.put(("log", f"TiFA 1.0 ONNX refinement, {language}"))
             folder = tifa_fa.resolve_model(
                 values["model_dir"] or None,
                 progress=lambda done, total: queue.put(("progress", "weights", done, total)),
@@ -308,7 +307,7 @@ def _run_alignment(
             queue.put(("log", f"weights at {folder}"))
             model = tifa_fa.load(folder, device=device)
         except (ImportError, FileNotFoundError, OSError) as error:
-            queue.put(("log", f"TiFA PyTorch unavailable ({error}); falling back to OmniaSR CTC"))
+            queue.put(("log", f"TiFA ONNX unavailable ({error}); falling back to OmniaSR CTC"))
             if coarse is not None:
                 return coarse
         else:

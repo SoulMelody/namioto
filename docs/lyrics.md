@@ -41,7 +41,7 @@ Type or paste a lyric into it, or let the model hear it, and then **Align**:
   after it, so the model's answer is a draft, never the words themselves.
 - **Align** aligns the whole file against the box's text with **OmniaSR CTC-300M** (one global CTC
   pass, units matched back to input words by text). For Chinese and Cantonese, the coarse OmniaSR
-  word spans anchor a **TiFA 1.0 PyTorch** refinement pass (falling back to OmniaSR's result if TiFA
+  word spans anchor a **TiFA 1.0 ONNX** refinement pass (falling back to OmniaSR's result if TiFA
   is unavailable). A word the model could not place is interpolated between its placed neighbours
   for note mapping, and the log reports placement counts.
 - Accepting writes the box's words onto the notes of the active channel by syllable onset order,

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Checks for the official TiFA PyTorch alignment wrapper (no model weights loaded)."""
+"""Checks for the TiFA 1.0 ONNX alignment wrapper (no model weights downloaded)."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ def test_word_groups_are_disjoint_and_cover_every_index() -> None:
 
 
 def test_align_song_refines_each_group_and_keeps_fallback_for_squeezed_words(monkeypatch) -> None:
-    sr = 16000
+    sr = 48000
     wav = np.ones(90 * sr, dtype=np.float32)
     words = [chr(0x4E00 + i) for i in range(60)]
     coarse = [(i * 1.0, i * 1.0 + 0.4) for i in range(60)]
@@ -40,7 +40,7 @@ def test_align_song_refines_each_group_and_keeps_fallback_for_squeezed_words(mon
         return [(tok, 0.1 * i, 0.1 * i + 0.01) for i, tok in enumerate(text.split())]  # squeezed
 
     monkeypatch.setattr(tifa_fa, "_align_chunk", fake_chunk)
-    model = {"backend": SimpleNamespace(sample_rate=sr)}
+    model = {"sample_rate": sr}
 
     spans = tifa_fa.align_song(model, wav, words, "Chinese", anchors=coarse)
 
@@ -53,21 +53,110 @@ def test_align_song_refines_each_group_and_keeps_fallback_for_squeezed_words(mon
 
 
 def test_align_song_rejects_unsupported_language() -> None:
-    model = {"backend": SimpleNamespace(sample_rate=16000)}
+    model = {"sample_rate": 48000}
     with pytest.raises(ValueError, match="TiFA does not support"):
-        tifa_fa.align_song(model, np.zeros(16000, dtype=np.float32), ["a"], "Japanese")
+        tifa_fa.align_song(model, np.zeros(48000, dtype=np.float32), ["a"], "Japanese")
 
 
-def test_verified_checks_every_required_file_sha256(tmp_path, monkeypatch) -> None:
-    tifa_fa._VERIFIED_MODELS.clear()
-    monkeypatch.setattr(tifa_fa, "REQUIRED_FILES", ("model.pt", "config.yaml"))
-    folder = tmp_path / "ckpt"
-    folder.mkdir()
-    (folder / "model.pt").write_bytes(b"weights")
-    (folder / "config.yaml").write_bytes(b"model: {}")
-    hashes = {name: hashlib.sha256((folder / name).read_bytes()).hexdigest() for name in ("model.pt", "config.yaml")}
-    monkeypatch.setattr(tifa_fa, "EXPECTED_FILE_SHA256", hashes)
+def test_verified_checks_model_size_and_sha256(tmp_path, monkeypatch) -> None:
+    payload = b"fake tifa onnx weights"
+    target = tmp_path / tifa_fa.MODEL_NAME
+    target.write_bytes(payload)
+    monkeypatch.setattr(tifa_fa, "MODEL_SIZE", len(payload))
+    monkeypatch.setattr(tifa_fa, "MODEL_SHA256", hashlib.sha256(payload).hexdigest())
+    tifa_fa._VERIFIED.clear()
 
-    assert tifa_fa._verified(folder)
-    (folder / "config.yaml").write_bytes(b"corrupted")
-    assert not tifa_fa._verified(folder)
+    assert tifa_fa._verified(target)
+    target.write_bytes(b"x" * len(payload))
+    tifa_fa._VERIFIED.clear()
+    assert not tifa_fa._verified(target)
+    assert not tifa_fa._verified(tmp_path / "missing.onnx")
+
+
+def test_resolve_model_downloads_and_rejects_corrupt_payload(tmp_path, monkeypatch) -> None:
+    payload = b"onnx-model-bytes"
+    monkeypatch.setattr(tifa_fa, "MODEL_SIZE", len(payload))
+    monkeypatch.setattr(tifa_fa, "MODEL_SHA256", hashlib.sha256(payload).hexdigest())
+    monkeypatch.setattr(tifa_fa, "model_dir", lambda: tmp_path)
+    monkeypatch.setattr(tifa_fa.net, "mirrored", lambda url: "mirror/" + url)
+    tifa_fa._VERIFIED.clear()
+
+    seen: list[str] = []
+
+    def fake_download(url, dest, **kwargs):
+        seen.append(url)
+        assert kwargs["expected_size"] == len(payload)
+        dest.write_bytes(payload)
+        return dest
+
+    monkeypatch.setattr(tifa_fa.net, "download_file", fake_download)
+    monkeypatch.setattr(tifa_fa.net, "opener", lambda: None)
+    found = tifa_fa.resolve_model()
+    assert found == tmp_path / tifa_fa.MODEL_NAME and found.read_bytes() == payload
+    assert seen == ["mirror/" + tifa_fa.MODEL_URL]
+
+    # corrupt cached file triggers a re-download rather than loading broken weights
+    (tmp_path / tifa_fa.MODEL_NAME).write_bytes(b"corrupted!!")
+    tifa_fa._VERIFIED.clear()
+    tifa_fa.resolve_model()
+    assert len(seen) == 2
+
+    def bad_download(url, dest, **kwargs):
+        dest.write_bytes(b"corrupted!!")
+        return dest
+
+    monkeypatch.setattr(tifa_fa.net, "download_file", bad_download)
+    (tmp_path / tifa_fa.MODEL_NAME).unlink()
+    tifa_fa._VERIFIED.clear()
+    with pytest.raises(RuntimeError, match="SHA-256"):
+        tifa_fa.resolve_model()
+    assert not (tmp_path / tifa_fa.MODEL_NAME).exists()
+
+
+def test_decode_viterbi_tracks_frames_and_skips_expensive_tokens() -> None:
+    # token 0 peaks on frames 1..2, token 1 peaks on frames 4..5 (same syllable group: no internal gap)
+    sim = np.full((7, 2), -1.0, dtype=np.float32)
+    sim[1:3, 0] = 1.0
+    sim[4:6, 1] = 1.0
+    spans = tifa_fa._decode_viterbi(sim, [1, 1], skip_penalty=0.5)
+    assert spans[0, 0] == 1 and spans[1, 1] == 6
+    assert spans[0, 1] == spans[1, 0] and 3 <= spans[0, 1] <= 4
+
+    # with two syllable groups a gap may be entered between them
+    separated = tifa_fa._decode_viterbi(sim, [1, 2], skip_penalty=0.5)
+    assert separated[0, 1] <= separated[1, 0]
+
+    # very high skip penalty still never emits negative or non-monotonic spans
+    skipped = tifa_fa._decode_viterbi(np.full((5, 3), -2.0, dtype=np.float32), [1, 1, 1], skip_penalty=0.5)
+    assert np.all(np.diff(skipped[:, 1]) >= 0)
+
+
+def test_encode_chunk_picks_first_encodable_reading_and_tracks_groups() -> None:
+    phone_ids = {"zh/ong": 11, "zh/zh": 12, "zh/aa": 20}
+
+    def group(script, phonemes):
+        return SimpleNamespace(script=script, phonemes=phonemes)
+
+    gw = [
+        SimpleNamespace(
+            text="重",
+            readings=[
+                SimpleNamespace(paths=[[group("chong", ["ch", "ong"])]]),
+                SimpleNamespace(paths=[[group("zhong", ["zh", "ong"])]]),
+            ],
+        ),
+        SimpleNamespace(
+            text="未知",
+            readings=[SimpleNamespace(paths=[[group("xx", ["unknown"])]])],
+        ),
+        SimpleNamespace(
+            text="啊",
+            readings=[SimpleNamespace(paths=[[group("aa", ["aa"])]])],
+        ),
+    ]
+    fake_g2p = SimpleNamespace(convert=lambda text, languages: gw)
+    tokens, owners, syl_ids, labels = tifa_fa._encode_chunk(fake_g2p, phone_ids, "重 未知 啊", "zh")
+    assert tokens == [12, 11, 20]
+    assert owners == [1, 1, 2]
+    assert syl_ids == [1, 1, 2]
+    assert labels == ["重", "啊"]

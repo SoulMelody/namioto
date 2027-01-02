@@ -37,17 +37,14 @@ namioto-ctl = "namioto.ipc:main"
 cuda = [
   "onnxruntime-gpu>=1.32.0 ; sys_platform != 'darwin'",
   "torch ; sys_platform != 'darwin'",
-  "torchaudio ; sys_platform != 'darwin'",
-  "astraf0==0.1.0 ; sys_platform != 'darwin'",
 ]
-# onnxruntime in these extras serves OmniaSR alignment and GAME; Qwen ASR runs on crispasr (core).
-# MuScriptor runs on audio.cpp's prebuilt CLI and GGUF weights, so no muscriptor package is needed.
+# onnxruntime in these extras serves OmniaSR, TiFA and AstraF0 ONNX models plus GAME; Qwen ASR runs on
+# crispasr (core). torch is kept for pymss source separation and torch-webgpu. MuScriptor runs on
+# audio.cpp's prebuilt CLI and GGUF weights, so no muscriptor package is needed.
 cpu = [
   "onnxruntime>=1.32.0",
   "onnxruntime-ep-mlx ; sys_platform == 'darwin' and platform_machine == 'arm64'",
   "torch ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
-  "torchaudio ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
-  "astraf0==0.1.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
 ]
 # WebGPU uses the ONNX Runtime plugin and torch-webgpu with CPU torch wheels. The PyTorch
 # extension ships for Windows AMD64, Linux x86_64 and macOS (universal2).
@@ -56,8 +53,6 @@ webgpu = [
   "onnxruntime-ep-webgpu",
   "torch-webgpu==0.1.0 ; sys_platform == 'win32' or (sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'darwin' and platform_machine == 'arm64')",
   "torch ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
-  "torchaudio ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
-  "astraf0==0.1.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
 ]
 # Windows GPU inference: onnxruntime-windowsml's built-in DirectML EP runs ONNX models without the
 # Dawn shader compiler, while torch-webgpu runs PyTorch models on WebGPU. It does not bundle the
@@ -66,8 +61,6 @@ directml = [
   "onnxruntime-windowsml ; sys_platform == 'win32'",
   "torch-webgpu==0.1.0 ; sys_platform == 'win32'",
   "torch ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
-  "torchaudio ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
-  "astraf0==0.1.0 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
 ]
 # pymss brings its own catalog downloader and torch, so a sync with this extra and one of the pytorch
 # extras shares the torch build rather than installing a second one; the weights are fetched on the
@@ -80,9 +73,7 @@ intel = [
   "onnxruntime>=1.32.0 ; sys_platform != 'darwin' and platform_machine == 'x86_64'",
   "onnxruntime-ep-openvino>=1.9.0 ; sys_platform != 'darwin' and platform_machine == 'x86_64'",
   "torch ; sys_platform != 'darwin' and platform_machine == 'x86_64'",
-  "torchaudio ; sys_platform != 'darwin' and platform_machine == 'x86_64'",
   "triton-xpu ; sys_platform == 'linux' and platform_machine == 'x86_64'",
-  "astraf0==0.1.0 ; sys_platform != 'darwin' and platform_machine == 'x86_64'",
 ]
 
 [dependency-groups]
@@ -103,7 +94,7 @@ packages = ["namioto"]
 # that run inside the project, `refs` and the build output never do
 [tool.ty.src]
 include = ["namioto", "tests", "scripts"]
-exclude = ["refs", "build", "dist", "namioto/analysis/_tifa_official"]
+exclude = ["refs", "build", "dist"]
 
 [tool.pytest.ini_options]
 addopts = "-m 'not slow'"
@@ -114,8 +105,6 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 120
-# byte-for-byte vendored upstream OpenVPI TiFA sources (see NOTICE and _tifa_official/LICENSE)
-extend-exclude = ["namioto/analysis/_tifa_official"]
 force-exclude = true
 
 [tool.ruff.lint]
@@ -163,13 +152,6 @@ explicit = true
 
 [tool.uv.sources]
 torch = [
-  { index = "pytorch-cu134", extra = "cuda" },
-  { index = "pytorch-cpu", extra = "cpu" },
-  { index = "pytorch-cpu", extra = "webgpu" },
-  { index = "pytorch-cpu", extra = "directml" },
-  { index = "pytorch-xpu", extra = "intel", marker = "sys_platform != 'darwin' and platform_machine == 'x86_64'" },
-]
-torchaudio = [
   { index = "pytorch-cu134", extra = "cuda" },
   { index = "pytorch-cpu", extra = "cpu" },
   { index = "pytorch-cpu", extra = "webgpu" },

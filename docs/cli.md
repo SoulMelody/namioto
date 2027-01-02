@@ -127,14 +127,14 @@ uv run namioto-cli align vocal.wav --words "き み の" --json
 ```
 
 `--words` is one word per note, in the order they sound. OmniaSR CTC-300M aligns the whole file in one
-global CTC pass; for Chinese and Cantonese its coarse word times then anchor a TiFA 1.0 PyTorch
-refinement pass when torch is available (falling back to OmniaSR otherwise). A word the model could not
+global CTC pass; for Chinese and Cantonese its coarse word times then anchor a TiFA 1.0 ONNX
+refinement pass when ONNX Runtime is available (falling back to OmniaSR otherwise). A word the model could not
 place comes back as `null`.
 
-OmniaSR runs through ONNX Runtime from the `cpu`, `cuda` or `webgpu` extra; TiFA refinement runs on the PyTorch
-build included in those extras on supported platforms.
-Weights are fetched from the Hugging Face endpoint in Settings → Network on first use, or read from
-`--model DIR` (an OmniaSR CTC ONNX checkpoint directory holding `onnx/model.onnx` and `vocab.json`). See [development](development.md#alignment-weights).
+OmniaSR and TiFA both run through ONNX Runtime from the `cpu`, `cuda` or `webgpu` extra; neither needs PyTorch.
+OmniaSR weights are fetched from the Hugging Face endpoint in Settings → Network on first use; TiFA's
+80.8 MB `tifa-1.0.onnx` is fetched from OpenKara's GitHub model release. Either can be read from
+`--model DIR` (an OmniaSR CTC ONNX checkpoint directory holding `onnx/model.onnx` and `vocab.json`, or a folder holding `tifa-1.0.onnx`). See [development](development.md#alignment-weights).
 
 ## Devices and models
 
@@ -148,15 +148,15 @@ uv sync --extra intel
 uv sync --extra webgpu --extra separation
 ```
 
-The `cpu` extra installs plain `onnxruntime` plus PyTorch on supported platforms (for OmniaSR
-alignment, TiFA and AstraF0; MuScriptor itself runs on audio.cpp without it).
-On Apple Silicon it also includes `onnxruntime-ep-mlx` for the **MLX** device, which uses Metal
-(`mps`) for PyTorch models. The `cuda` extra installs `onnxruntime-gpu` with PyTorch
+The `cpu` extra installs plain `onnxruntime` plus PyTorch on supported platforms (PyTorch is used
+for pymss source separation and `torch-webgpu`; OmniaSR, TiFA and AstraF0 all run on ONNX Runtime, and
+MuScriptor runs on audio.cpp).
+On Apple Silicon it also includes `onnxruntime-ep-mlx` for the **MLX** device. The `cuda` extra installs `onnxruntime-gpu` with PyTorch
 and needs CUDA 12 and cuDNN 9. You can combine `cpu` and `webgpu` in one environment. Install
 `cuda` separately because it uses different builds of ONNX Runtime and PyTorch.
 
 For commands with `--device gpu`, choose **WebGPU** in Settings → Devices to run ONNX models
-through `onnxruntime-ep-webgpu` and PyTorch models (TiFA and AstraF0) through
+through `onnxruntime-ep-webgpu` and PyTorch separation models through
 `torch-webgpu`. The **GPU power** preference applies to the ONNX provider. If a GPU backend
 is unavailable, the model falls back to CPU.
 

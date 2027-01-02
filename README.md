@@ -23,7 +23,7 @@ notes against what you hear and see.
 - Add lyrics and readings, hear them out of the recording with
   [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-0.6B), align them against a separated vocal with
   [OmniaSR CTC-300M](https://huggingface.co/SajayR/omniasr-ctc-300m-forced-aligner) (refined by OpenVPI
-  TiFA 1.0 for Chinese and Cantonese), and map the words onto notes without moving note timing.
+  TiFA 1.0 ONNX for Chinese and Cantonese), and map the words onto notes without moving note timing.
 - Save your work as a `.nto` project and export MIDI.
 - Run analysis, extraction and alignment from the command line, or control a running editor
   remotely.

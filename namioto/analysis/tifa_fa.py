@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""TiFA 1.0 official PyTorch forced alignment for Mandarin and Cantonese.
+"""TiFA 1.0 ONNX forced alignment for Mandarin and Cantonese (no PyTorch).
 
-Uses OpenVPI's official `TIFA-1.0.zip` weights (`model.pt`, verified by archive and file
-SHA-256), loaded into OpenVPI's own PyTorch model (`inference/backend.py`, vendored
-byte-for-byte from `openvpi/TIFA` tag `v1.0.1` under `namioto/analysis/_tifa_official/`,
-MIT license included there).
+Runs `tifa-1.0.onnx` from the OpenKara `word-timing-v1` model release (`thedavidweng/openkara-models`),
+exported from OpenVPI's official `TIFA-1.0.zip` weights (same archive SHA-256 as upstream v1.0.0).
+The graph takes a 48 kHz waveform and unpadded phoneme IDs and returns their cross cosine similarity
+at 10 ms per frame; Namioto supplies G2P, Viterbi decoding and coarse-anchored windowing itself.
 
-G2P uses OpenVPI's official `g2pflow` package (`chinese-pinyin` / `yue-jyutping`), which
-maps rare Hanzi through pinyin/jyutping instead of a fixed character vocabulary, so
-characters like `嶙峋` are never dropped for missing a character-table entry.
+G2P uses `g2pflow` (`chinese-pinyin` / `yue-jyutping`) so context decides ordinary readings and rare
+Hanzi are mapped through pinyin/jyutping. The toneless syllable tables and phoneme IDs are OpenVPI's
+own tables (MIT, vendored in `namioto/analysis/_tifa_tables.py`), and the dynamic program is a Python
+port of OpenKara's Viterbi decoder (`decodeSimilarity`, OpenKara AGPL-3.0 — equivalent to TiFA's official
+Viterbi decoder with `skip_penalty=0.5`, group gaps restricted to syllable boundaries).
 
-`torch` is imported lazily inside functions only: the window and run-key code can read
-this module without loading torch. Callers run this in a spawned worker process.
-
-Weights license: CC BY-NC-SA 4.0 (non-commercial, share-alike). Weights are fetched from
-the official OpenVPI GitHub release into the data directory on first use, never bundled.
+`onnxruntime` is imported lazily inside `load` only. Weights license: CC BY-NC-SA 4.0 (non-commercial,
+share-alike); downloaded into the data directory on first use, never bundled.
 """
 
 from __future__ import annotations
@@ -22,32 +21,36 @@ from __future__ import annotations
 import hashlib
 import os
 import pathlib
-import sys
-import zipfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
+import numpy as np
+
+from namioto import net
+from namioto.analysis import _tifa_tables
 from namioto.analysis.omniasr_aligner import Unit, match_units
 from namioto.utils import data_dir
 
-OFFICIAL_ZIP_URL = "https://github.com/openvpi/TIFA/releases/download/v1.0.0/TIFA-1.0.zip"
-OFFICIAL_ZIP_SHA256 = "36595b2746f0d1183346fd448c7b99df9d7c51fd403bc45025438c3ebf439396"
-MODEL_PT_SHA256 = "20a0bf2ed21dd2d7160bea76e1805db5365e0339739efd2ada50f83eec879057"
-REVISION = MODEL_PT_SHA256
+MODEL_NAME = "tifa-1.0.onnx"
+MODEL_URL = "https://github.com/thedavidweng/openkara-models/releases/download/word-timing-v1/tifa-1.0.onnx"
+MODEL_SIZE = 80_786_858
+MODEL_SHA256 = "c157dee0bf02e273115dcfee4f4246247b3c0f3958f23aee5d8fba68a37bb9a1"
+REVISION = MODEL_SHA256
+ENV_MODEL = "NAMIOTO_TIFA_MODEL"
+
+SAMPLE_RATE = 48000
+TIMESTEP = 0.01  # hop 480 samples at 48 kHz
+MIN_PHONE_ID = 3  # token 0 is padding/reserved; TIFA's zh/ and yue/ phones start at 80
 
 SUPPORTED_LANGUAGES = ("Chinese", "Cantonese")
 _LANGUAGE_TAGS = {"Chinese": "zh", "Cantonese": "yue"}
 SPECIAL_LABELS = {"AP", "SP", "EP", "GS", "sil", "br", "pau"}
-GLOBAL_SYMBOLS = ("AP", "SP", "EP", "GS", "sil", "br", "pau")
-STOP_SYMBOLS = ("SP", "sil", "pau")
+OBSTRUENT_INITIALS = frozenset({"b", "p", "d", "t", "g", "k", "j", "q", "x", "zh", "ch", "sh", "z", "c", "s", "f", "h"})
 DEFAULT_SKIP_PENALTY = 0.5
 
 # TiFA is an utterance-level aligner: feeding a window words that are not sung in that audio
 # compresses them into instrumental passages. We anchor every word roughly (from OmniaSR's global
 # pass, interpolated for missing characters) and only refine words inside their own time neighborhood.
-PIPELINE_VERSION = 4
-# Unvoiced/obstruent initials have noisy friction without a clean pitch; pitch-tracked notes
-# start closer to the following voiced phone (vowel / nasal / liquid) than to the friction.
-OBSTRUENT_INITIALS = frozenset({"b", "p", "d", "t", "g", "k", "j", "q", "x", "zh", "ch", "sh", "z", "c", "s", "f", "h"})
+PIPELINE_VERSION = 5
 GROUP_SECONDS = 12.0
 MAX_GROUP_WORDS = 36
 CONTEXT_WORDS = 4
@@ -57,23 +60,10 @@ MAX_TIFA_WORD_SECONDS = 4.0
 ANCHOR_OVERLAP_SLACK = 2.0
 MAX_FALLBACK_WIDTH = 2.5
 
-REQUIRED_FILES = (
-    "model.pt",
-    "config.yaml",
-    "vocabulary.json",
-    "dictionaries/ds-zh-pinyin-lite.txt",
-    "dictionaries/jyutping_dict.txt",
-)
-EXPECTED_FILE_SHA256 = {
-    "model.pt": "20a0bf2ed21dd2d7160bea76e1805db5365e0339739efd2ada50f83eec879057",
-    "config.yaml": "30b0f4e6dccf63f737c276232bf223e8dd8658ba9af234be1ebdaa51e6178f42",
-    "vocabulary.json": "b1e471955bcfcacc5552f586cff4adbd4bd7e0069ab59935f08a2bc29a485d35",
-    "dictionaries/ds-zh-pinyin-lite.txt": "1d52f8c9c7821edf46bac484229c0695e93a37a9644c6ff6cfc5bc3b09a245ae",
-    "dictionaries/jyutping_dict.txt": "21f6e62320b454a3fec292d227af14e2ba6ec81fe51f1894138227703975475a",
-}
-MISSING_MESSAGE = "TiFA official PyTorch checkpoint is incomplete or failed SHA-256 verification"
+MISSING_MESSAGE = "TiFA 1.0 ONNX checkpoint is missing or failed SHA-256 verification"
 
-_VERIFIED_MODELS: dict[str, tuple[int, int]] = {}
+_VERIFIED: dict[str, tuple[int, int]] = {}
+_PHONE_IDS: dict[str, int] | None = None
 
 
 def supports(language: str) -> bool:
@@ -82,11 +72,24 @@ def supports(language: str) -> bool:
 
 
 def model_dir() -> pathlib.Path:
-    return data_dir("models", "tifa-1.0-pytorch")
+    return data_dir("models", "tifa-1.0-onnx")
 
 
-def _has_files(folder: pathlib.Path) -> bool:
-    return all((folder / name).is_file() for name in REQUIRED_FILES)
+def _phone_ids() -> dict[str, int]:
+    global _PHONE_IDS
+    if _PHONE_IDS is None:
+        _PHONE_IDS = {}
+        for line in _tifa_tables.PHONES_TXT.splitlines():
+            line = line.strip()
+            if line:
+                symbol, number = line.split("\t")
+                _PHONE_IDS[symbol] = int(number)
+    return _PHONE_IDS
+
+
+def _model_file(candidate: str | pathlib.Path) -> pathlib.Path:
+    p = pathlib.Path(candidate)
+    return p / MODEL_NAME if p.is_dir() or p.suffix.lower() != ".onnx" else p
 
 
 def _sha256_file(path: pathlib.Path) -> str:
@@ -97,83 +100,84 @@ def _sha256_file(path: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
-def _verified(folder: pathlib.Path) -> bool:
-    folder = folder.resolve()
-    if not _has_files(folder):
+def _verified(path: pathlib.Path) -> bool:
+    if not path.is_file():
         return False
-    pt = folder / "model.pt"
-    pt_stat = pt.stat()
-    pt_stamp = (pt_stat.st_size, pt_stat.st_mtime_ns)
-    key = str(folder)
-    # Only the 159 MB model.pt gets a size/mtime cache; the small text/dictionary files are
-    # re-hashed every time so rapid rewrites can never be masked by a stale stat stamp.
-    if _VERIFIED_MODELS.get(key) != pt_stamp:
-        if _sha256_file(pt) != EXPECTED_FILE_SHA256["model.pt"]:
+    stat = path.stat()
+    if stat.st_size != MODEL_SIZE:
+        return False
+    stamp = (stat.st_size, stat.st_mtime_ns)
+    key = str(path.resolve())
+    if _VERIFIED.get(key) != stamp:
+        if _sha256_file(path) != MODEL_SHA256:
             return False
-        _VERIFIED_MODELS[key] = pt_stamp
-    return all(_sha256_file(folder / rel) == EXPECTED_FILE_SHA256[rel] for rel in REQUIRED_FILES if rel != "model.pt")
+        _VERIFIED[key] = stamp
+    return True
 
 
-def resolve_model(explicit: str | pathlib.Path | None = None, *, progress=None) -> pathlib.Path:
-    """Official checkpoint folder: verified existing folder, or fetched from OpenVPI's release.
-
-    Downloaded zip is deleted in a `finally` block so the ~151 MB archive never lingers on disk.
-    """
-    from namioto import net
-
-    chosen = explicit or os.environ.get("NAMIOTO_TIFA_MODEL")
-    if chosen:
-        target = pathlib.Path(chosen)
-        if _verified(target):
+def resolve_model(
+    explicit: str | pathlib.Path | None = None,
+    *,
+    download: bool = True,
+    progress: Callable[[int, int], None] | None = None,
+) -> pathlib.Path:
+    """Verified `tifa-1.0.onnx` file path: explicit/env copy, cached copy, or downloaded release."""
+    for candidate in (explicit, os.environ.get(ENV_MODEL) or None):
+        if candidate is not None:
+            target = _model_file(candidate)
+            if not _verified(target):
+                raise FileNotFoundError(f"{target} is missing or failed size/SHA-256 verification for TiFA ONNX")
             return target
-        raise FileNotFoundError(f"{MISSING_MESSAGE}: {target}")
-
-    target = model_dir()
+    target = model_dir() / MODEL_NAME
     if _verified(target):
         return target
-    target.mkdir(parents=True, exist_ok=True)
-    zip_path = target.parent / f".{target.name}.official-download.zip"
-    try:
-        net.download_file(
-            net.mirrored(OFFICIAL_ZIP_URL),
-            zip_path,
-            fallback_url=None,
-            label="TIFA-1.0.zip",
-            progress=progress,
-            open_url=net.opener(),
-        )
-        if _sha256_file(zip_path) != OFFICIAL_ZIP_SHA256:
-            raise RuntimeError("official TIFA-1.0.zip SHA-256 does not match the published release digest")
-        with zipfile.ZipFile(zip_path) as archive:
-            for rel in REQUIRED_FILES:
-                dest = target / rel
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                with archive.open("TIFA-1.0/" + rel) as src, dest.open("wb") as out:
-                    import shutil
-
-                    shutil.copyfileobj(src, out)
-    finally:
-        zip_path.unlink(missing_ok=True)
+    if not download:
+        raise FileNotFoundError(f"no TiFA ONNX model in {model_dir()}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    net.download_file(
+        net.mirrored(MODEL_URL),
+        target,
+        fallback_url=MODEL_URL,
+        expected_size=MODEL_SIZE,
+        label=MODEL_NAME,
+        progress=progress,
+        open_url=net.opener(),
+    )
+    _VERIFIED.pop(str(target.resolve()), None)
     if not _verified(target):
-        raise RuntimeError(MISSING_MESSAGE)
+        target.unlink(missing_ok=True)
+        raise RuntimeError("Downloaded TiFA ONNX model failed its SHA-256 checksum")
     return target
 
 
-def _vendor_root() -> pathlib.Path:
-    return pathlib.Path(__file__).resolve().parent / "_tifa_official"
+def _session_device(device: str) -> str:
+    from namioto.analysis import devices
+
+    key = {"mps": "mlx", "xpu": "openvino", "": "cpu"}.get(device, device)
+    try:
+        return devices.get(key).key
+    except ValueError:
+        return "cpu"
 
 
-def _ensure_vendor_path() -> None:
-    root = str(_vendor_root())
-    if not sys.path or sys.path[0] != root:
-        sys.path.insert(0, root)
+def _ensure_tables() -> tuple[str, str]:
+    """Write the two tiny syllable dictionaries to disk for g2pflow's file-based dictionaries."""
+    table_dir = model_dir() / "tables"
+    table_dir.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for name, content in (("zh.txt", _tifa_tables.ZH_DICT_TXT), ("yue.txt", _tifa_tables.YUE_DICT_TXT)):
+        target = table_dir / name
+        text = content.encode("utf-8")
+        if not target.is_file() or target.read_bytes() != text:
+            target.write_bytes(text)
+        paths.append(str(target))
+    return paths[0], paths[1]
 
 
-def _build_g2p(folder: pathlib.Path):
+def _build_g2p():
     from g2pflow import G2PPipelineConfig, build_pipeline_from_config
 
-    pinyin_dict = str(folder / "dictionaries" / "ds-zh-pinyin-lite.txt")
-    jyutping_dict = str(folder / "dictionaries" / "jyutping_dict.txt")
+    pinyin_dict, jyutping_dict = _ensure_tables()
     config = G2PPipelineConfig.model_validate(
         {
             "preprocessors": [{"id": "filter-punctuation"}, {"id": "strip-whitespace"}, {"id": "lowercase"}],
@@ -189,98 +193,219 @@ def _build_g2p(folder: pathlib.Path):
     return build_pipeline_from_config(config)
 
 
-def load(directory: str | pathlib.Path, device: str = "cpu") -> dict:
-    """Load official `model.pt` into official `ForcedAlignmentInferenceModel` (no Lightning)."""
+def load(model_path: str | pathlib.Path, device: str = "cpu") -> dict:
+    """Open the TiFA ONNX session, g2pflow pipeline and phone table."""
+    from namioto.analysis import model_store
+
+    source = _model_file(model_path)
+    if not _verified(source):
+        raise FileNotFoundError(MISSING_MESSAGE)
+    provider = _session_device(device)
     try:
-        import torch
-        import yaml
-    except ImportError as error:
-        raise ImportError(f"PyTorch and PyYAML are required for TiFA PyTorch inference: {error}") from error
-    import g2pflow  # noqa: F401
-
-    _ensure_vendor_path()
-    from inference.backend import ForcedAlignmentInferenceModel
-    from lib.config.schema import ConfigurationScope, InferenceConfig, ModelConfig
-    from lib.vocabulary import Vocabulary
-
-    folder = pathlib.Path(directory)
-    cfg = yaml.safe_load((folder / "config.yaml").read_text(encoding="utf-8"))
-    model_config = ModelConfig.model_validate(cfg["model"], scope=ConfigurationScope.FA)
-    inference_config = InferenceConfig.model_validate(cfg["inference"], scope=ConfigurationScope.FA)
-    backend = ForcedAlignmentInferenceModel(model_config, inference_config)
-    checkpoint = torch.load(str(folder / "model.pt"), map_location="cpu", weights_only=False)
-    state_dict = checkpoint.get("state_dict", checkpoint)
-    backend.load_state_dict(state_dict, strict=True)
-    backend.eval()
-
-    from namioto.analysis import devices
-
-    torch_device = devices.torch_target(str(device))
-    backend.to(torch_device)
+        session = model_store.session(source, provider)
+    except Exception:
+        if provider == "cpu":
+            raise
+        session = model_store.session(source, "cpu")
+    inputs = session.get_inputs()
+    wave_input = next((i.name for i in inputs if i.name == "waveform"), inputs[0].name)
+    token_input = next((i.name for i in inputs if i.name != wave_input), inputs[1].name)
+    ids = _phone_ids()
     return {
-        "torch": torch,
-        "device": torch_device,
-        "backend": backend,
-        "vocab": Vocabulary.from_file(folder / "vocabulary.json"),
-        "g2p": _build_g2p(folder),
+        "session": session,
+        "model_path": source,
+        "sample_rate": SAMPLE_RATE,
+        "g2p": _build_g2p(),
+        "phone_ids": ids,
+        "id_to_phone": {tid: symbol.split("/", 1)[-1] for symbol, tid in ids.items()},
+        "wave_input": wave_input,
+        "token_input": token_input,
     }
 
 
+def _encode_chunk(
+    g2p, phone_ids: dict[str, int], text: str, lang_tag: str
+) -> tuple[list[int], list[int], list[int], list[str]]:
+    """G2P -> (token IDs, 1-based word owners, syllable group IDs, original labels).
+
+    Picks the first fully encodable reading per word (cpp-pinyin's context-aware primary reading
+    first). Words with no encodable phone path are omitted, matching `oov_handling="force"`.
+    """
+    gw = g2p.convert(text, languages=[lang_tag])
+    tokens: list[int] = []
+    word_ids: list[int] = []
+    syl_ids: list[int] = []
+    labels: list[str] = []
+    syl_counter = 0
+    for word in gw:
+        chosen: list[list[int]] | None = None
+        for reading in word.readings:
+            for path in reading.paths:
+                groups_tokens: list[list[int]] = []
+                ok = True
+                for group in path:
+                    group_tokens = []
+                    for phoneme in group.phonemes:
+                        tid = phone_ids.get(phoneme if phoneme in phone_ids else f"{lang_tag}/{phoneme}")
+                        if tid is None or tid < MIN_PHONE_ID:
+                            ok = False
+                            break
+                        group_tokens.append(tid)
+                    if not ok:
+                        break
+                    if group_tokens:
+                        groups_tokens.append(group_tokens)
+                if ok and groups_tokens:
+                    chosen = groups_tokens
+                    break
+            if chosen is not None:
+                break
+        if not chosen:
+            continue
+        owner = len(labels) + 1
+        labels.append(word.text)
+        for group_tokens in chosen:
+            syl_counter += 1
+            tokens.extend(group_tokens)
+            word_ids.extend([owner] * len(group_tokens))
+            syl_ids.extend([syl_counter] * len(group_tokens))
+    return tokens, word_ids, syl_ids, labels
+
+
+def _decode_viterbi(
+    sim: np.ndarray, syl_groups: Sequence[int], skip_penalty: float = DEFAULT_SKIP_PENALTY
+) -> np.ndarray:
+    """Max-sum path maximizing summed similarity minus `skip_penalty` per skipped token.
+
+    Python port of OpenKara's `decodeSimilarity` (AGPL-3.0): `WAIT=0, EXIT=1, SKIP=2`; gaps are entered
+    only at syllable-group boundaries (`syl_groups[i-1] != syl_groups[i]`). Returns `[N, 2]` frame spans.
+    """
+    frames, n_tokens = int(sim.shape[0]), int(sim.shape[1])
+    out = np.zeros((n_tokens, 2), dtype=np.int64)
+    if frames <= 0 or n_tokens <= 0:
+        return out
+    rows = np.asarray(sim[:frames, :n_tokens], dtype=np.float64).tolist()
+    width = n_tokens + 1
+    wait, exit_op, skip_op = 0, 1, 2
+    neg = float("-inf")
+
+    gap_back = [bytearray(width) for _ in range(frames + 1)]
+    entered = [bytearray(n_tokens) for _ in range(frames + 1)]
+    gap_before = [False] * width
+    for i in range(1, n_tokens):
+        gap_before[i] = syl_groups[i - 1] != syl_groups[i]
+
+    gap = [0.0] * width
+    token = [neg] * n_tokens
+    back0 = gap_back[0]
+    for i in range(n_tokens):
+        gap[i + 1] = gap[i] - skip_penalty
+        back0[i + 1] = skip_op
+
+    for t in range(1, frames + 1):
+        row = rows[t - 1]
+        ng = [neg] * width
+        nt = [neg] * n_tokens
+        ent = entered[t]
+        b_row = gap_back[t]
+        for i in range(n_tokens):
+            best = token[i]
+            flag = 0
+            if gap[i] > best:
+                best, flag = gap[i], 1
+            ent[i] = flag
+            nt[i] = best + row[i]
+        for i in range(width):
+            if i == 0 or i == n_tokens or gap_before[i]:
+                ng[i] = gap[i]
+        for i in range(n_tokens):
+            target = i + 1
+            if nt[i] > ng[target]:
+                ng[target] = nt[i]
+                b_row[target] = exit_op
+            skipped = ng[i] - skip_penalty
+            if skipped > ng[target]:
+                ng[target] = skipped
+                b_row[target] = skip_op
+        gap, token = ng, nt
+
+    t, i = frames, n_tokens
+    while t > 0 or i > 0:
+        op = gap_back[t][i]
+        if op == wait:
+            t -= 1
+        elif op == skip_op:
+            i -= 1
+            out[i, 0] = t
+            out[i, 1] = t
+        else:
+            i -= 1
+            end = t
+            while not entered[t][i]:
+                t -= 1
+            t -= 1
+            out[i, 0] = t
+            out[i, 1] = end
+    return out
+
+
+def _run_similarity(model: dict, seg: np.ndarray, tokens: list[int]) -> np.ndarray:
+    session = model["session"]
+    feed = {
+        model["wave_input"]: np.ascontiguousarray(seg[None], dtype=np.float32),
+        model["token_input"]: np.asarray([tokens], dtype=np.float32),
+    }
+    try:
+        sim = session.run(None, feed)[0]
+    except Exception:
+        from namioto.analysis import model_store
+
+        cpu_session = model_store.session(model["model_path"], "cpu")
+        model["session"] = cpu_session
+        model["cpu_fallback"] = True
+        inputs = cpu_session.get_inputs()
+        wave_input = next((i.name for i in inputs if i.name == "waveform"), inputs[0].name)
+        token_input = next((i.name for i in inputs if i.name != wave_input), inputs[1].name)
+        model["wave_input"], model["token_input"] = wave_input, token_input
+        sim = cpu_session.run(
+            None,
+            {
+                wave_input: np.ascontiguousarray(seg[None], dtype=np.float32),
+                token_input: np.asarray([tokens], dtype=np.float32),
+            },
+        )[0]
+    return np.asarray(sim[0], dtype=np.float32)
+
+
 def _align_chunk(model: dict, seg, text: str, lang_tag: str) -> list[tuple[str, float, float]]:
-    """Official backend flow: spectrogram -> score -> materialize_paths -> align (on `seg` audio)."""
+    """ONNX similarity -> Viterbi -> semantic word spans on `seg` (48 kHz mono float32)."""
     if not text.strip():
         return []
-    torch = model["torch"]
-    backend = model["backend"]
-    device = model["device"]
-
-    from lib.g2p_encoding import encode_paths
-    from lib.path_traversal import materialize_paths
-
-    gw = model["g2p"].convert(text, languages=[lang_tag])
-    data, _lex, texts = encode_paths(
-        gw,
-        model["vocab"],
-        "force",
-        languages=[lang_tag],
-        global_symbols=GLOBAL_SYMBOLS,
-        stop_symbols=STOP_SYMBOLS,
-    )
-    if not data["paths"].any():
+    seg = np.ascontiguousarray(seg, dtype=np.float32)
+    if len(seg) == 0:
         return []
+    tokens, w_ids, syl_ids, texts = _encode_chunk(model["g2p"], model["phone_ids"], text, lang_tag)
+    if not tokens:
+        return []
+    similarity = _run_similarity(model, seg, tokens)
+    n_len = min(len(tokens), similarity.shape[1] if similarity.ndim == 2 else 0)
+    if n_len == 0:
+        return []
+    spans = _decode_viterbi(similarity, syl_ids[:n_len], DEFAULT_SKIP_PENALTY)
 
-    wave = torch.from_numpy(seg).to(device)[None].float()
-    dur = torch.tensor([len(seg) / backend.sample_rate], dtype=torch.float32).to(device)
-    paths = torch.from_numpy(data["paths"][None].astype("int64")).to(device)
-    words = torch.from_numpy(data["words"][None].astype("int64")).to(device)
-    groups_in = torch.from_numpy(data["groups"][None].astype("int64")).to(device)
-    cands = torch.from_numpy(data["candidates"][None].astype(bool)).to(device)
-
-    with torch.inference_mode():
-        spec = backend.spectrogram(wave, dur)
-        scored = backend.score(spec, paths=paths, words=words, candidates=cands, unit="levenshtein")
-        tokens, w_ids, grps = materialize_paths(paths, words, groups_in, scored.choices)
-        result = backend.align(spec, tokens=tokens, groups=grps, unit="second", skip_penalty=DEFAULT_SKIP_PENALTY)
-
-    n_len = int((tokens[0] != 0).sum().item())
-    ws = w_ids[0, :n_len].tolist()
-    spans = result.spans[0, :n_len].tolist()
-
-    # Official SaveTextGridCallback with skip_handling="omit": drop zero-width skipped phones
-    # before interval clamping and semantic-word aggregation.
-    vocab = model["vocab"]
+    # Same post-processing as OpenVPI's SaveTextGridCallback (skip_handling="omit"): drop zero-width
+    # skipped phones before interval clamping and semantic-word aggregation.
+    id_to_phone = model["id_to_phone"]
     phone_intervals: list[tuple[float, float, int, str]] = []
-    for wid, tok, span in zip(ws, tokens[0, :n_len].tolist(), spans, strict=True):
-        onset, offset = round(float(span[0]), 3), round(float(span[1]), 3)
+    for wid, tok, span in zip(w_ids[:n_len], tokens[:n_len], spans[:n_len].tolist(), strict=True):
+        onset, offset = round(span[0] * TIMESTEP, 3), round(span[1] * TIMESTEP, 3)
         if onset >= offset:
             continue
         if phone_intervals and onset < phone_intervals[-1][1]:
             onset = phone_intervals[-1][1]
         if offset <= onset:
             offset = onset + 0.001
-        symbols = vocab.decode(tok)
-        symbol = symbols[-1].split("/")[-1] if symbols else ""
-        phone_intervals.append((onset, offset, wid, symbol))
+        phone_intervals.append((onset, offset, wid, id_to_phone.get(tok, "")))
 
     out: list[tuple[str, float, float]] = []
     intervals: list[tuple[float, float]] = []
@@ -413,14 +538,13 @@ def align_song(
     words keep their (width-capped) rough anchor span.
     """
     import librosa
-    import numpy as np
 
     if language not in _LANGUAGE_TAGS:
         raise ValueError(f"TiFA does not support language {language!r}")
     if not words:
         return []
     lang_tag = _LANGUAGE_TAGS[language]
-    sr = model["backend"].sample_rate
+    sr = model["sample_rate"]
     if isinstance(audio, np.ndarray):
         wav = np.asarray(audio, dtype=np.float32)
     else:

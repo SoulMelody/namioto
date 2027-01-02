@@ -52,26 +52,6 @@ wheels = [
 ]
 
 [[package]]
-name = "astraf0"
-version = "0.1.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "torch", version = "2.15.0+xpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/xpu" }, marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda' and extra != 'extra-7-namioto-directml' and extra != 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
-    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-directml') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
-    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'linux' and extra == 'extra-7-namioto-directml') or (sys_platform == 'linux' and extra == 'extra-7-namioto-webgpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-directml') or (sys_platform == 'win32' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
-    { name = "torch", version = "2.16.0+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
-    { name = "torchaudio", version = "2.11.1", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-directml') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
-    { name = "torchaudio", version = "2.11.1+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'linux' and extra == 'extra-7-namioto-directml') or (sys_platform == 'linux' and extra == 'extra-7-namioto-webgpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-directml') or (sys_platform == 'win32' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
-    { name = "torchaudio", version = "2.11.1+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
-    { name = "torchaudio", version = "2.11.1+xpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/xpu" }, marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda' and extra != 'extra-7-namioto-directml' and extra != 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
-    { name = "torchcodec", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux') or (sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or extra == 'extra-7-namioto-cpu' or extra == 'extra-7-namioto-directml' or extra == 'extra-7-namioto-webgpu' or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel')" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/38/ec/b3a27baa44c1b1fe7776b21386e9f915776fdf896aad5b9e81606dfeb04b/astraf0-0.1.0.tar.gz", hash = "sha256:d7bfce2efd0dda390bd273843f1e9ee807a8229935563f2b92f146705b227bd5", size = 4071956, upload-time = "2026-12-26T04:26:52.452Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/4e/17/c8efac2d278a82d16c3d2e4759de2d65d82c37897708acf37d305d90c46a/astraf0-0.1.0-py3-none-any.whl", hash = "sha256:fe82b5e0c1360f4ec082fed373edc09a50da0b92db61c9003019b6aa7c0b28a5", size = 4048795, upload-time = "2026-12-26T04:26:49.435Z" },
-]
-
-[[package]]
 name = "av"
 version = "19.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -764,49 +744,36 @@ dependencies = [
 
 [package.optional-dependencies]
 cpu = [
-    { name = "astraf0" },
     { name = "onnxruntime" },
     { name = "onnxruntime-ep-mlx", marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
     { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
     { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
-    { name = "torchaudio", version = "2.11.1", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
-    { name = "torchaudio", version = "2.11.1+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
 ]
 cuda = [
-    { name = "astraf0", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "onnxruntime-gpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "torch", version = "2.16.0+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
-    { name = "torchaudio", version = "2.11.1+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
 ]
 directml = [
-    { name = "astraf0" },
     { name = "onnxruntime-windowsml", marker = "sys_platform == 'win32'" },
     { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
     { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-directml') or (sys_platform == 'win32' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
     { name = "torch-webgpu", marker = "sys_platform == 'win32'" },
-    { name = "torchaudio", version = "2.11.1", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
-    { name = "torchaudio", version = "2.11.1+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-directml') or (sys_platform == 'win32' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
 ]
 intel = [
-    { name = "astraf0", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "onnxruntime", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "onnxruntime-ep-openvino", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "torch", version = "2.15.0+xpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/xpu" }, marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "torchaudio", version = "2.11.1+xpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/xpu" }, marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "triton-xpu", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
 ]
 separation = [
     { name = "pymss" },
 ]
 webgpu = [
-    { name = "astraf0" },
     { name = "onnxruntime" },
     { name = "onnxruntime-ep-webgpu" },
     { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
     { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-webgpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
     { name = "torch-webgpu", marker = "platform_machine == 'x86_64' or sys_platform != 'linux'" },
-    { name = "torchaudio", version = "2.11.1", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
-    { name = "torchaudio", version = "2.11.1+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-webgpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
 ]
 
 [package.dev-dependencies]
@@ -816,11 +783,6 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "astraf0", marker = "platform_machine == 'x86_64' and sys_platform != 'darwin' and extra == 'intel'", specifier = "==0.1.0" },
-    { name = "astraf0", marker = "(platform_machine != 'x86_64' and extra == 'cpu') or (sys_platform != 'darwin' and extra == 'cpu')", specifier = "==0.1.0" },
-    { name = "astraf0", marker = "sys_platform != 'darwin' and extra == 'cuda'", specifier = "==0.1.0" },
-    { name = "astraf0", marker = "(platform_machine != 'x86_64' and extra == 'directml') or (sys_platform != 'darwin' and extra == 'directml')", specifier = "==0.1.0" },
-    { name = "astraf0", marker = "(platform_machine != 'x86_64' and extra == 'webgpu') or (sys_platform != 'darwin' and extra == 'webgpu')", specifier = "==0.1.0" },
     { name = "charset-normalizer", specifier = ">=3.5.3" },
     { name = "crispasr", specifier = "==0.8.61" },
     { name = "g2pflow", specifier = ">=0.5.1" },
@@ -849,11 +811,6 @@ requires-dist = [
     { name = "torch", marker = "(platform_machine != 'x86_64' and extra == 'webgpu') or (sys_platform != 'darwin' and extra == 'webgpu')", index = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu", conflict = { package = "namioto", extra = "webgpu" } },
     { name = "torch-webgpu", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'webgpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'webgpu') or (sys_platform == 'win32' and extra == 'webgpu')", specifier = "==0.1.0" },
     { name = "torch-webgpu", marker = "sys_platform == 'win32' and extra == 'directml'", specifier = "==0.1.0" },
-    { name = "torchaudio", marker = "platform_machine == 'x86_64' and sys_platform != 'darwin' and extra == 'intel'", index = "https://mirror.sjtu.edu.cn/pytorch-wheels/xpu", conflict = { package = "namioto", extra = "intel" } },
-    { name = "torchaudio", marker = "(platform_machine != 'x86_64' and extra == 'cpu') or (sys_platform != 'darwin' and extra == 'cpu')", index = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu", conflict = { package = "namioto", extra = "cpu" } },
-    { name = "torchaudio", marker = "sys_platform != 'darwin' and extra == 'cuda'", index = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134", conflict = { package = "namioto", extra = "cuda" } },
-    { name = "torchaudio", marker = "(platform_machine != 'x86_64' and extra == 'directml') or (sys_platform != 'darwin' and extra == 'directml')", index = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu", conflict = { package = "namioto", extra = "directml" } },
-    { name = "torchaudio", marker = "(platform_machine != 'x86_64' and extra == 'webgpu') or (sys_platform != 'darwin' and extra == 'webgpu')", index = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu", conflict = { package = "namioto", extra = "webgpu" } },
     { name = "triton-xpu", marker = "platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'intel'", index = "https://mirror.sjtu.edu.cn/pytorch-wheels/xpu", conflict = { package = "namioto", extra = "intel" } },
 ]
 provides-extras = ["cuda", "cpu", "webgpu", "directml", "separation", "intel"]
@@ -1764,14 +1721,14 @@ wheels = [
 
 [[package]]
 name = "qtpy"
-version = "2.4.3"
+version = "2.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "packaging" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/70/01/392eba83c8e47b946b929d7c46e0f04b35e9671f8bb6fc36b6f7945b4de8/qtpy-2.4.3.tar.gz", hash = "sha256:db744f7832e6d3da90568ba6ccbca3ee2b3b4a890c3d6fbbc63142f6e4cdf5bb", size = 66982, upload-time = "2025-02-11T15:09:25.759Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/67/d3/8e370b67543e58fdea659779d70c424b8fcfc76233735145d721c2c31bf1/qtpy-2.5.0.tar.gz", hash = "sha256:77ca4ca6dd402dab6db210d167c49eca38ace267a1c607dcc8aa8c0a4bc378d6", size = 73853, upload-time = "2027-01-02T00:12:09.799Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/69/76/37c0ccd5ab968a6a438f9c623aeecc84c202ab2fabc6a8fd927580c15b5a/QtPy-2.4.3-py3-none-any.whl", hash = "sha256:72095afe13673e017946cc258b8d5da43314197b741ed2890e563cf384b51aa1", size = 95045, upload-time = "2025-02-11T15:09:24.162Z" },
+    { url = "https://files.pythonhosted.org/packages/74/06/91cd6a96643a8578eac835431d816e7c8dc0992cb6cff1c0d4880a93e11a/qtpy-2.5.0-py3-none-any.whl", hash = "sha256:760b27237ddbf15ea300655203f6f814841958138ee30e41becd3a4a863727eb", size = 57912, upload-time = "2027-01-02T00:12:08.834Z" },
 ]
 
 [[package]]
@@ -2184,82 +2141,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/40/ed/0ce6e9dda6d3595c6e6b7b1c4398b368a157f5f28c60b3702f2c7e510d48/torch_webgpu-0.1.0-cp314-cp314-macosx_26_0_universal2.whl", hash = "sha256:437ce3c236a75a90d34be05e6b10789a6256def1dd32caa53925dcdaf8e557f0", size = 7347389, upload-time = "2026-12-27T14:53:25.346Z" },
     { url = "https://files.pythonhosted.org/packages/71/55/47528ce10f88c2a73f4fe88b9dbfd83f8a64c7f3025586950de6213eff03/torch_webgpu-0.1.0-cp314-cp314-manylinux_2_35_x86_64.whl", hash = "sha256:877729ae1324a538335a0de9902acd90e9b5770185d659260e3c2c4398d77faa", size = 8754852, upload-time = "2026-12-27T14:53:27.268Z" },
     { url = "https://files.pythonhosted.org/packages/98/08/c03bb1c3fa1a0ed246a8636b9483e2655320496c3c83a622e37307f74a5b/torch_webgpu-0.1.0-cp314-cp314-win_amd64.whl", hash = "sha256:4478889d17dc268261007a0227557c3fc9c4954406465d2ce1d604c85ef307b3", size = 13579354, upload-time = "2026-12-27T14:53:29.778Z" },
-]
-
-[[package]]
-name = "torchaudio"
-version = "2.11.1"
-source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }
-resolution-markers = [
-    "platform_machine == 'arm64' and sys_platform == 'darwin'",
-]
-dependencies = [
-    { name = "torch", version = "2.16.0", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-cpu') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-directml') or (sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
-]
-wheels = [
-    { url = "https://ftp.sjtu.edu.cn/pytorch-wheels/cpu/torchaudio-2.11.1-py3-none-macosx_14_0_arm64.whl", hash = "sha256:917667ab3e357d286b0e2405a33dc538e4344d554b72e1b2b03382a4352ca857" },
-]
-
-[[package]]
-name = "torchaudio"
-version = "2.11.1+cpu"
-source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-    "platform_machine == 'AMD64' and sys_platform == 'win32'",
-]
-dependencies = [
-    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'linux' and extra == 'extra-7-namioto-directml') or (sys_platform == 'linux' and extra == 'extra-7-namioto-webgpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cpu') or (sys_platform == 'win32' and extra == 'extra-7-namioto-directml') or (sys_platform == 'win32' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
-]
-wheels = [
-    { url = "https://ftp.sjtu.edu.cn/pytorch-wheels/cpu/torchaudio-2.11.1%2Bcpu-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:684d418d5aa2c98a8dff9a4e8911825da1109cda9b9e757eaf58ff9428c4577b" },
-    { url = "https://ftp.sjtu.edu.cn/pytorch-wheels/cpu/torchaudio-2.11.1%2Bcpu-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:fc050a1aeb556f8a7f5ee01531e6ae9f130aed81452da6d9052d3429e3a68d9e" },
-    { url = "https://ftp.sjtu.edu.cn/pytorch-wheels/cpu/torchaudio-2.11.1%2Bcpu-py3-none-win_amd64.whl", hash = "sha256:225163573057c05095824dcb7955b4bf605cae688add842951cba20d54cc4470" },
-]
-
-[[package]]
-name = "torchaudio"
-version = "2.11.1+cu134"
-source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-    "platform_machine == 'aarch64' and sys_platform == 'linux'",
-    "platform_machine == 'AMD64' and sys_platform == 'win32'",
-]
-dependencies = [
-    { name = "torch", version = "2.16.0+cu134", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu134" }, marker = "(sys_platform == 'linux' and extra == 'extra-7-namioto-cuda') or (sys_platform == 'win32' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
-]
-wheels = [
-    { url = "https://ftp.sjtu.edu.cn/pytorch-wheels/cu134/torchaudio-2.11.1%2Bcu134-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:1e63b607bcacd699a91350b57e64838cd044fcec8f24605d5cad1fa91a948fe7" },
-    { url = "https://ftp.sjtu.edu.cn/pytorch-wheels/cu134/torchaudio-2.11.1%2Bcu134-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:f9a07c6a362c9ff88643374ee3dc7fa225e8a4204ccae535d7f80dfc3aba05a0" },
-    { url = "https://ftp.sjtu.edu.cn/pytorch-wheels/cu134/torchaudio-2.11.1%2Bcu134-py3-none-win_amd64.whl", hash = "sha256:f7b0e8009c9abdc8ddb38057ffc5554480fb7c6f22eb5b60a2de6e436b44133d" },
-]
-
-[[package]]
-name = "torchaudio"
-version = "2.11.1+xpu"
-source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/xpu" }
-resolution-markers = [
-    "platform_machine == 'x86_64' and sys_platform == 'linux'",
-]
-dependencies = [
-    { name = "torch", version = "2.15.0+xpu", source = { registry = "https://mirror.sjtu.edu.cn/pytorch-wheels/xpu" }, marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-7-namioto-cpu' and extra != 'extra-7-namioto-cuda' and extra != 'extra-7-namioto-directml' and extra != 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-cuda') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cpu' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-directml') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-cuda' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-intel') or (extra == 'extra-7-namioto-directml' and extra == 'extra-7-namioto-webgpu') or (extra == 'extra-7-namioto-intel' and extra == 'extra-7-namioto-webgpu')" },
-]
-wheels = [
-    { url = "https://ftp.sjtu.edu.cn/pytorch-wheels/xpu/torchaudio-2.11.1%2Bxpu-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:fb15abc078fa143edb7261352fbd2bb9838539d62486b79555746f01dc3813e4" },
-    { url = "https://ftp.sjtu.edu.cn/pytorch-wheels/xpu/torchaudio-2.11.1%2Bxpu-py3-none-win_amd64.whl", hash = "sha256:0b31ad5fb9ceba6e9c31db63ef883fbef01f970df906cf922d7fcda4eeea5057" },
-]
-
-[[package]]
-name = "torchcodec"
-version = "1.0.0"
-source = { registry = "https://pypi.org/simple" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/58/9a/98839d886486831d5cbc8ed683902882f8b1a67f65d4064fde23280cc19f/torchcodec-1.0.0-py3-none-macosx_14_0_arm64.whl", hash = "sha256:7c9af80d753d575d2e0afe51e8ad9d8aed450ce8900bc9015e7139c77c3318f5", size = 4407234, upload-time = "2026-12-02T09:48:11.923Z" },
-    { url = "https://files.pythonhosted.org/packages/ee/2c/c443160760e5e1a77d6e4462714f6b1060e8323177419a18853e5f1954fd/torchcodec-1.0.0-py3-none-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:f75d205638f98528fc839e1664bedcbfc023fb85c3fb2acad45021a5a4fb3437", size = 8851824, upload-time = "2026-12-02T09:48:14.257Z" },
-    { url = "https://files.pythonhosted.org/packages/66/83/217cbee387a4c95d95eaf231944700472cd17a97d336bb3d226875f9e895/torchcodec-1.0.0-py3-none-manylinux_2_27_x86_64.whl", hash = "sha256:8c6e3b826fe8ba9250cf40887a728df15637a251edf0ee18dfee04f733b553da", size = 9981135, upload-time = "2026-12-02T09:48:17.526Z" },
-    { url = "https://files.pythonhosted.org/packages/0a/22/145cc1c00f518ddf06c6fc3b79c9916967d3edb7c8dc208225d64e7e859e/torchcodec-1.0.0-py3-none-win_amd64.whl", hash = "sha256:fe2a6d8b82bb4f84bad97bba0e4c4750abcf073633bdf03a1a40bb9809bf7b27", size = 6392145, upload-time = "2026-12-02T09:48:20.037Z" },
 ]
 
 [[package]]

@@ -136,6 +136,8 @@ def _zip_bytes(files: dict[str, bytes]) -> bytes:
 
 
 def test_resolve_binary_extracts_only_the_cli_and_libraries(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(platform, "machine", lambda: "AMD64")
     cli = muscriptor._cli_name()
     payload = _zip_bytes(
         {
@@ -151,8 +153,6 @@ def test_resolve_binary_extracts_only_the_cli_and_libraries(tmp_path, monkeypatc
     monkeypatch.setitem(muscriptor._RUNTIMES, ("win32", "x86_64", "vulkan"), archive)
     target = tmp_path / "runtime"
     monkeypatch.setattr(muscriptor, "runtime_dir", lambda backend: target)
-    monkeypatch.setattr(sys, "platform", "win32")
-    monkeypatch.setattr(platform, "machine", lambda: "AMD64")
     seen: list[str] = []
 
     def fake_download(url, destination, **kwargs):
